@@ -3,7 +3,7 @@ import pytest
 
 from app.core.crypto import decrypt_secret, encrypt_secret
 from app.core.stats import student_t_two_tailed_p
-from app.services.ab_test_service import _paired_stats
+from app.core.stats import paired_stats as _paired_stats
 from app.services.metrics import (
     parse_verdict_payload,
     regression_drops,

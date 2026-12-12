@@ -15,14 +15,17 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           version: "0.13.4"
-      - run: uv sync
-      - run: uv run python -m pytest tests/test_pure_functions.py -q
+      - run: uv sync --frozen
+      - run: uv run ruff check app tests
+      - run: uv run pytest -q
 
   frontend:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
+    env:
+      VITE_CLERK_PUBLISHABLE_KEY: pk_test_ci_placeholder
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -34,4 +37,5 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec tsc --noEmit
+      - run: pnpm lint
+      - run: pnpm build

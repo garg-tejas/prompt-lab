@@ -1,38 +1,11 @@
 """Quick integration test for MissingGreenlet fixes."""
-import asyncio
 import pytest
-import pytest_asyncio
-from uuid import uuid4
-from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import delete
 
-from app.database import AsyncSessionLocal
 from app.models.user import User
 from app.models.dataset import Dataset, DatasetRow
-from app.models.prompt import Prompt, PromptVersion, PromptTag
 from app.services import dataset_service, prompt_service
-
-
-@pytest_asyncio.fixture
-async def db():
-    async with AsyncSessionLocal() as session:
-        yield session
-        await session.rollback()
-
-
-@pytest_asyncio.fixture
-async def test_user(db: AsyncSession):
-    user = User(
-        id=uuid4(),
-        clerk_id=f"test_{uuid4().hex[:8]}",
-        email="test@example.com",
-        name="Test User",
-    )
-    db.add(user)
-    await db.commit()
-    return user
 
 
 @pytest.mark.asyncio

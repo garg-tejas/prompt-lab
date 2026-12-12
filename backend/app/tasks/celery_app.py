@@ -7,7 +7,7 @@ celery_app = Celery(
     "promptlab",
     broker=settings.redis_url,
     backend=settings.redis_url,
-    include=["app.tasks.eval_tasks"],
+    include=["app.tasks.eval_tasks", "app.tasks.ab_test_tasks"],
 )
 
 celery_app.conf.update(
@@ -19,4 +19,6 @@ celery_app.conf.update(
     task_track_started=True,
     task_time_limit=3600,
     worker_prefetch_multiplier=1,
+    task_acks_late=True,
+    task_reject_on_worker_lost=True,
 )

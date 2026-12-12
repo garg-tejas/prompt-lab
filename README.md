@@ -1,276 +1,71 @@
 # PromptLab
 
-A platform for versioning prompts and evaluating them rigorously — think **GitHub + RAGAS in one tool**.
+Version control and evaluation for prompts: git-style prompt history, claim-level LLM-as-judge scoring, and paired statistical comparison of runs, wired into CI and live traffic.
 
-Built with FastAPI + React, featuring git-like prompt versioning, LLM-as-judge evaluation metrics, A/B testing with statistical significance, and async Celery pipelines.
+FastAPI · async SQLAlchemy · PostgreSQL · Celery + Redis · React 18 + TypeScript · Clerk
 
----
+## What it does
 
-## Features
+| Area | Implementation |
+| --- | --- |
+| Prompt registry | Immutable versions with short hashes and commit messages, `dev` / `staging` / `production` tags (one production version per prompt), unified diffs across system prompt, message list and body, forks, `{{variable}}` extraction |
+| Evaluation | Five judge metrics (faithfulness, answer relevance, context precision, context recall, answer correctness) plus latency, tokens and cost from per-model pricing |
+| Comparison | Paired t-test per metric on shared dataset rows, 95% confidence intervals, direction-aware winners, coverage accounting for every excluded row |
+| Human review | Per-score overrides; summaries and comparisons use the human score when present |
+| Regression detection | A completed run is checked against earlier matching runs and flagged as an anomaly (`eval.anomaly` webhook) when a metric mean drops by a configurable threshold, 0.1 by default |
+| Integrations | Ingest API and Python SDK for live traces, GitHub Action as an eval gate, HMAC-signed webhooks with a delivery log, SVG score badges |
 
-### Prompt Registry
+## Evaluation design
 
-- Create prompts with name, description, and tags
-- Every save auto-creates a new version with a short hash + commit message
-- Diff view between any two versions
-- Tag versions as `dev`, `staging`, `production` — only one `production` per prompt
-- Rollback: promote any older version back to production
-- Variable support: auto-extract `{{variable}}` placeholders
-- Fork prompts from any version
+**Verdicts, not scores.** The judge returns atomic verdicts under a strict JSON schema (`statement`, `pass`); the score is computed in code as the passed fraction. Faithfulness splits the answer into claims, context recall splits the reference into facts, context precision issues one verdict per retrieved chunk. Models that do not support structured output fall back to a plain request, and the parser extracts the JSON object from the reply.
 
-### Dataset Manager
+**Judge input is data.** Question, context, chunks, answer and reference are fenced in tags that cannot be closed by the content, under a system prompt that tells the judge to ignore instructions found inside them.
 
-- Upload evaluation datasets as CSV/JSON (`question`, `context`, `expected_answer`)
-- Preview datasets in a table with filtering
-- Generate synthetic Q&A pairs from any document via LLM
-- Tag datasets by domain (`medical`, `legal`, `cs`)
+**Applicability is recorded, not inferred.** Context recall and answer correctness only apply to rows with a reference answer. Each run stores the exact eligible row IDs per metric and a SHA-256 fingerprint over canonical JSON of the sampled rows (IDs, questions, contexts, references, extras). Two runs are compared only when their fingerprints match, and conditional metrics are paired only when their eligibility manifests agree.
 
-### Model Registry
+**Resumable pipeline.** Rows are processed in bounded concurrent batches with exponential-backoff judge retries. Results commit per batch; a retried task skips rows that already have results and folds their stored scores into the summary. Sampling is seeded by the run ID, so a resumed run evaluates the same rows. Cancellation is checked between batches and before each row.
 
-- Register any OpenAI-compatible LLM endpoint (OpenAI, Anthropic, local Ollama, etc.)
-- Store metadata: context window, cost per 1k tokens, provider
-- Mark models as **target** or **judge**
+**Run outcome is explicit.** A run where every row fails ends `failed` with the first error in its summary; per-row failures are logged. Webhook delivery happens after the run state is committed, so a receiver error never changes a run's result.
 
-### Eval Engine
+## Statistics
 
-**LLM-as-judge metrics:**
+The t-test is implemented in `app/core/stats.py` without SciPy: the regularised incomplete beta function (Lentz continued fraction) gives the two-sided p-value, and the 95% critical value is found by bisection on the Student-t survival function. It handles zero-variance differences and single-pair inputs (no CI, no significance claim).
 
-- **Faithfulness** — does the answer stay within the context, or hallucinate?
-- **Answer Relevance** — does the answer address the question?
-- **Context Precision** — how much of the retrieved context was useful?
-- **Context Recall** — did retrieval capture everything needed?
+`app/core/comparison.py` keeps raw A−B deltas and orients winners per metric: latency, cost and token counts are lower-is-better, quality metrics higher-is-better, unknown metrics never get a winner. An overall winner requires complete row coverage, complete metric coverage and agreement across every quality metric.
 
-**Non-LLM metrics:**
+## Security
 
-- Latency (total time)
-- Token count (input + output)
-- Estimated cost per query (from model pricing)
+- Every resource a request references (prompt, version, dataset, model, judge model, eval runs in an A/B test) must belong to the caller; foreign IDs return 404.
+- Provider API keys and webhook secrets are Fernet-encrypted at rest with a key derived from `SECRET_KEY`. Production start-up fails on a default or short key.
+- `pl_…` API tokens are shown once and stored as SHA-256 hashes with a prefix for display.
+- Webhooks: HMAC-SHA256 signature header, SSRF guard (http/https only, every resolved address must be public), three delivery attempts per event, with status, attempt count and last error recorded per delivery.
+- CSV export neutralises spreadsheet formula injection.
+- Uploads are validated by extension and schema; synthetic generation is bounded and runs only against the caller's own models.
+- Outbound LLM calls use per-call clients with explicit timeouts and are closed after use.
 
-**Run config:**
-
-- Pick prompt version, model, dataset, judge model
-- Set sample size (full or random N)
-- Retry logic with exponential backoff
-- Async execution via Celery + Redis
-
-### A/B Testing Engine
-
-- Compare two distinct completed eval runs you own on the same dataset
-- Statistical significance via paired t-test
-- Head-to-head metric table with 95% confidence intervals
-- Pair by dataset row ID; retain unmatched rows and expose missing results and judge scores
-- Compare human-overridden quality scores alongside lower-is-better latency, cost, and token counts
-- Preserve raw A-minus-B deltas and confidence intervals; orient winners to each known metric's direction
-- Declare an overall quality preference only with complete known coverage and unanimous quality metrics
-
-The comparison is descriptive, not an automatic release recommendation. No primary metric or multiple-comparison correction is configured. Unknown metric directions never receive an assumed winner. Missing run totals leave coverage unverified. Cost and speed metrics do not vote against quality metrics; individually significant metric results should not be read as family-wise significance. Existing saved comparisons retain their historical results until recomputed.
-
-Result-row coverage is separate from metric coverage. A single pair retains its observed difference but has no confidence interval or significance claim. New evaluation runs record the exact rows eligible for each metric; reference-answer metrics are inapplicable when no reference exists. Comparisons use eligibility only when both evaluation-time manifests match. Historical runs without manifests report conditional metric coverage as unknown rather than guessing from today's editable dataset. Retrying a partially recorded run with a changed manifest requires a new run.
-
-New runs also fingerprint sampled row IDs, questions, contexts, reference answers and extras using canonical JSON. Different snapshots/samples are rejected even when the dataset ID is the same. A changed snapshot during a partially recorded retry requires a new run. Historical runs without fingerprints remain inspectable but cannot declare an overall preference. The fingerprint identifies exact serialized inputs, not semantic equivalence, annotation correctness, or an immutable backup of the dataset.
-
-### Analytics
-
-- Trend charts: track any metric over prompt versions (Recharts)
-- Run comparison: side-by-side delta view
-- Export eval runs as JSON or CSV
-
----
-
-## Tech Stack
-
-| Layer                | Tech                                                    |
-| -------------------- | ------------------------------------------------------- |
-| **Backend**          | FastAPI + SQLAlchemy async + PostgreSQL + Alembic       |
-| **Job Queue**        | Redis + Celery                                          |
-| **Frontend**         | React 18 + TypeScript + Vite + Tailwind CSS + shadcn/ui |
-| **Auth**             | Clerk (JWT + OAuth)                                     |
-| **LLM SDK**          | OpenAI Python SDK (any OpenAI-compatible endpoint)      |
-| **Charts**           | Recharts                                                |
-| **Package Managers** | `uv` (backend), `pnpm` (frontend)                       |
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- Python 3.11+
-- Node.js 20+
-- Docker + Docker Compose (for PostgreSQL & Redis)
-- [uv](https://docs.astral.sh/uv/) and [pnpm](https://pnpm.io/)
-
-### 1. Clone & setup environment
-
-```bash
-git clone https://github.com/garg-tejas/prompt-lab
-cd prompt-lab
-
-# Copy env templates
-cp .env.example .env
-cp frontend/.env.example frontend/.env
-
-# Fill in your Clerk keys in both files
-# Get them from: https://dashboard.clerk.com/last-active?path=api-keys
-```
-
-### 2. Start infrastructure
-
-```bash
-docker-compose up -d postgres redis
-```
-
-### 3. Run backend
-
-```bash
-cd backend
-uv sync                    # install deps
-uv run alembic upgrade head # run migrations
-uv run uvicorn app.main:app --reload
-```
-
-### 4. Run Celery worker (separate terminal)
-
-```bash
-cd backend
-uv run celery -A app.tasks.celery_app worker --loglevel=info
-```
-
-### 5. Run frontend
-
-```bash
-cd frontend
-pnpm install
-pnpm dev
-```
-
-Open [http://localhost:5173](http://localhost:5173)
-
----
-
-## Environment Variables
-
-### Root `.env` (backend)
-
-| Variable           | Description                                                                      |
-| ------------------ | -------------------------------------------------------------------------------- |
-| `DATABASE_URL`     | PostgreSQL async connection string                                               |
-| `REDIS_URL`        | Redis broker URL                                                                 |
-| `CLERK_JWT_ISSUER` | Your Clerk frontend API URL (e.g. `https://useful-pegasus-7.clerk.accounts.dev`) |
-| `CLERK_SECRET_KEY` | Clerk secret key (`sk_test_...`)                                                 |
-| `SECRET_KEY`       | App secret for session/signing                                                   |
-| `ALLOWED_ORIGINS`  | CORS origins (comma-separated)                                                   |
-| `OPENAI_API_KEY`   | Default LLM API key                                                              |
-| `OPENAI_BASE_URL`  | Default LLM base URL                                                             |
-
-### `frontend/.env`
-
-| Variable                     | Description                           |
-| ---------------------------- | ------------------------------------- |
-| `VITE_CLERK_PUBLISHABLE_KEY` | Clerk publishable key (`pk_test_...`) |
-| `VITE_API_URL`               | Backend API prefix (default: `/api`)  |
-
----
-
-## Project Structure
+## Architecture
 
 ```
-prompt-lab/
-├── .env.example               # Backend env template
-├── docker-compose.yml         # Postgres + Redis + backend services
-├── backend/
-│   ├── pyproject.toml         # uv project config
-│   ├── alembic/               # Database migrations
-│   └── app/
-│       ├── main.py            # FastAPI app entry
-│       ├── config.py          # Pydantic settings
-│       ├── database.py        # Async SQLAlchemy setup
-│       ├── api/v1/            # API routes
-│       │   ├── auth.py
-│       │   ├── prompts.py
-│       │   ├── datasets.py
-│       │   ├── models.py
-│       │   ├── eval_runs.py
-│       │   ├── ab_tests.py
-│       │   └── analytics.py
-│       ├── models/            # SQLAlchemy models
-│       ├── schemas/           # Pydantic schemas
-│       ├── services/          # Business logic
-│       └── tasks/             # Celery tasks
-├── frontend/
-│   ├── .env.example           # Frontend env template
-│   ├── package.json
-│   ├── vite.config.ts
-│   └── src/
-│       ├── main.tsx           # React entry with ClerkProvider
-│       ├── App.tsx            # Router setup
-│       ├── components/        # Shared UI components
-│       ├── pages/
-│       │   ├── prompts/       # List, detail, form
-│       │   ├── eval/          # Wizard, history, detail
-│       │   ├── ab-tests/      # List, create, detail
-│       │   ├── datasets/      # List, detail, upload, synthetic
-│       │   ├── models/        # List, create
-│       │   ├── analytics/     # Trends, compare
-│       │   └── sign-in.tsx
-│       └── types/             # TypeScript type definitions
+React (Clerk) ──► FastAPI /api/v1 ──► PostgreSQL
+                       │
+                       └─► Redis ──► Celery workers ──► OpenAI-compatible endpoints
+                                         │              (target model + judge model)
+                                         └─► webhooks
 ```
 
----
+- Celery workers run with late acknowledgement and `reject_on_worker_lost`, so a task from a killed worker is redelivered and resumes where it stopped. Each worker process reuses one event loop for the async engine.
+- Alembic migrations (7 revisions) own the schema; timestamps are timezone-aware.
+- The frontend lazy-loads every page route; Recharts only ships with the trends page.
+- `/health` reports database and Redis status and returns 503 when either is down.
 
-## API Overview
+## Integrations
 
-| Endpoint                                           | Description              |
-| -------------------------------------------------- | ------------------------ |
-| `POST /api/v1/prompts`                             | Create prompt            |
-| `POST /api/v1/prompts/{id}/versions`               | New version              |
-| `POST /api/v1/prompts/{id}/versions/{vid}/promote` | Promote to production    |
-| `GET /api/v1/prompts/{id}/versions/{a}/diff/{b}`   | Diff two versions        |
-| `POST /api/v1/eval-runs`                           | Trigger eval run (async) |
-| `GET /api/v1/eval-runs/{id}`                       | Get run results          |
-| `GET /api/v1/eval-runs/{id}/export/json`           | Export as JSON           |
-| `GET /api/v1/eval-runs/{id}/export/csv`            | Export as CSV            |
-| `POST /api/v1/ab-tests`                            | Create A/B test (async)  |
-| `GET /api/v1/analytics/prompts/{id}/trends`        | Metric trends over time  |
-| `GET /api/v1/analytics/runs/{a}/compare/{b}`       | Compare two runs         |
-
----
-
-## Build for Production
-
-### Frontend
-
-```bash
-cd frontend
-pnpm run build
-# Output in dist/
-```
-
-### Backend (Docker)
-
-```bash
-docker-compose up --build
-```
-
----
-
-## Roadmap
-
-- [x] Phase 1: Core (Prompt registry + Eval engine)
-- [x] Phase 2: A/B Testing engine
-- [x] Phase 3: Dataset manager + Model registry + Trends
-- [x] Phase 4: CI gate (`.github/actions/promptlab-eval`), webhooks, badges
-- [x] Phase 4: Live ingest (`POST /api/v1/ingest`, `sdk/promptlab.py`)
-- [x] Phase 4: Regression check against the previous run on the same prompt, dataset, and model
-
-### Connect a pipeline
-
-Create a token on the Connect page. It is shown once and sent as `Authorization: Bearer pl_...`.
+Live traces:
 
 ```python
 from promptlab import PromptLab
 
-lab = PromptLab("http://localhost:8000", "pl_...")
+lab = PromptLab("https://promptlab.example.com", "pl_...")
 lab.ingest(
     prompt_id="<uuid>",
     inputs={"question": "...", "context": "...", "expected_answer": "..."},
@@ -278,15 +73,79 @@ lab.ingest(
 )
 ```
 
-Omit `output` and pass `model_id` to have PromptLab run the prompt. A completed eval that drops a metric by 0.1 or more against the previous matching run is marked `anomaly` and fires the `eval.anomaly` webhook.
+Omit `output` and pass `model_id` to have PromptLab run the prompt. Traces are judged asynchronously on a Celery queue.
 
-Badge (no auth, latest completed run):
+CI gate (`.github/actions/promptlab-eval`): creates a run, polls to completion and fails the job when the chosen metric mean is below `min_score`.
 
-`GET /api/v1/badges/{prompt_id}.svg?metric=answer_correctness`
+```yaml
+- uses: ./.github/actions/promptlab-eval
+  with:
+    api_url: ${{ vars.PROMPTLAB_URL }}
+    api_token: ${{ secrets.PROMPTLAB_API_TOKEN }}
+    prompt_id: ...
+    prompt_version_id: ...
+    dataset_id: ...
+    model_id: ...
+    judge_model_id: ...
+    metric: answer_correctness
+    min_score: "0.7"
+```
 
-GitHub Action: `.github/actions/promptlab-eval`. It creates a run, polls until it finishes, and fails the job when the metric mean is under `min_score`.
+Badge: `GET /api/v1/badges/{prompt_id}.svg?metric=answer_correctness`
 
----
+## Quality gates
+
+CI runs on every push: `ruff`, the backend test suite, frontend `eslint`, `tsc` and a production `vite build`.
+
+The 92 backend tests run against in-memory SQLite and cover the statistics (incomplete beta, t-critical, paired stats), A/B comparison coverage rules, dataset fingerprints, eligibility manifests, ownership checks, CSV and SSRF guards, secret-key validation, Celery task registration, and the full eval pipeline with a stubbed LLM (completion, all-rows-failed, webhook failure isolation).
+
+```bash
+cd backend && uv run ruff check app tests && uv run pytest -q
+cd frontend && pnpm lint && pnpm build
+```
+
+## Quick start
+
+```bash
+cp .env.example .env && cp frontend/.env.example frontend/.env   # add Clerk keys
+docker-compose up -d postgres redis
+
+cd backend
+uv sync
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload                              # API
+uv run celery -A app.tasks.celery_app worker --loglevel=info      # worker (second terminal)
+
+cd ../frontend && pnpm install && pnpm dev                        # http://localhost:5173
+```
+
+`docker-compose up --build` starts the full stack (API, worker, Postgres, Redis).
+
+### Configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL async URL |
+| `REDIS_URL` | Celery broker and result backend |
+| `SECRET_KEY` | Key material for secret encryption; 32+ random characters when `ENVIRONMENT=production` |
+| `ENVIRONMENT` | `development` allows local webhook targets and SQL echo |
+| `CLERK_SECRET_KEY`, `CLERK_JWT_ISSUER` | Backend auth |
+| `VITE_CLERK_PUBLISHABLE_KEY` | Frontend auth (required at build time) |
+| `ALLOWED_ORIGINS` | CORS origins, comma-separated |
+
+## Layout
+
+```
+backend/app/
+  api/v1/      routes (prompts, datasets, models, eval_runs, ab_tests, analytics, ingest, access, badges)
+  core/        stats, comparison, dataset_snapshot, crypto, url_guard, csv_safe, security
+  services/    eval pipeline, A/B computation, webhooks, ingest, prompt versioning
+  tasks/       Celery app and tasks
+backend/alembic/   migrations
+frontend/src/      pages, components, stores, types
+sdk/promptlab.py   ingest client
+.github/           CI workflow and the eval-gate action
+```
 
 ## License
 

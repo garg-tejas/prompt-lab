@@ -85,7 +85,12 @@ async def generate_synthetic(
     user: User = Depends(get_current_user),
 ):
     from app.services.synthetic_service import generate_qa_pairs
-    rows = await generate_qa_pairs(db, context, num_pairs, model_id, user)
+    try:
+        rows = await generate_qa_pairs(db, context, min(max(num_pairs, 1), 50), model_id, user)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=502, detail=str(e))
     data = DatasetCreate(
         name=name,
         description=description or None,

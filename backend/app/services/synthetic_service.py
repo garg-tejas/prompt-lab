@@ -3,6 +3,7 @@ from typing import List
 from uuid import UUID
 
 from openai import AsyncOpenAI
+from sqlalchemy import select
 
 from app.core.crypto import decrypt_secret
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,26 +35,27 @@ async def generate_qa_pairs(
 ) -> List[dict]:
     if model_id:
         model = await get_model_endpoint(db, model_id)
-        if not model:
-            raise ValueError("Model not found")
+        if not model or model.created_by != user.id:
+            raise LookupError("Model not found")
     else:
-        # Use first available judge model or fall back to OpenAI defaults
-        from sqlalchemy import select
         result = await db.execute(
-            select(ModelEndpoint).where(ModelEndpoint.is_judge == True).limit(1)
+            select(ModelEndpoint)
+            .where(ModelEndpoint.is_judge.is_(True), ModelEndpoint.created_by == user.id)
+            .limit(1)
         )
         model = result.scalar_one_or_none()
         if not model:
-            raise ValueError("No judge model available. Register one first.")
+            raise LookupError("No judge model available. Register one first.")
 
-    client = AsyncOpenAI(base_url=model.base_url, api_key=decrypt_secret(model.api_key))
     prompt = SYNTHETIC_PROMPT.format(context=context, num_pairs=num_pairs)
-
-    response = await client.chat.completions.create(
-        model=model.model_name,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.7,
-    )
+    async with AsyncOpenAI(
+        base_url=model.base_url, api_key=decrypt_secret(model.api_key), timeout=60.0
+    ) as client:
+        response = await client.chat.completions.create(
+            model=model.model_name,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.7,
+        )
 
     content = response.choices[0].message.content or "[]"
     try:

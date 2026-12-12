@@ -1,14 +1,13 @@
-from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select
 
 from app.database import get_db
 from app.api.deps import get_current_user
 from app.models.user import User
-from app.models.eval import EvalRun, EvalResult, MetricScore
+from app.models.eval import EvalRun
 from app.models.prompt import Prompt
 
 router = APIRouter(prefix="/analytics", tags=["analytics"])

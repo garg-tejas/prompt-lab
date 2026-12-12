@@ -1,7 +1,10 @@
 from functools import lru_cache
 from typing import List
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_WEAK_SECRETS = {"change-me", "change-this-super-secret-key-in-production"}
 
 
 class Settings(BaseSettings):
@@ -30,6 +33,13 @@ class Settings(BaseSettings):
     # LLM
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
+
+    @model_validator(mode="after")
+    def _require_real_secret_in_production(self):
+        weak = self.secret_key in _WEAK_SECRETS or len(self.secret_key) < 32
+        if self.environment == "production" and weak:
+            raise ValueError("SECRET_KEY must be a random string of at least 32 characters in production")
+        return self
 
     @property
     def allowed_origins_list(self) -> List[str]:

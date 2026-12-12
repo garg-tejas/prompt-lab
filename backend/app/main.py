@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.config import get_settings
-from app.database import engine, Base
+from app.database import engine
 from app.api.v1 import api_router
 
 settings = get_settings()
@@ -14,13 +14,7 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup
-    async with engine.begin() as conn:
-        # In production use Alembic; this is convenience for dev
-        if settings.environment == "development":
-            pass  # await conn.run_sync(Base.metadata.create_all)
     yield
-    # Shutdown
     await engine.dispose()
 
 

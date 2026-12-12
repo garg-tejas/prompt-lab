@@ -8,8 +8,12 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.core.crypto import decrypt_secret
+from app.core.url_guard import UnsafeURL, acheck_public_url
 from app.models.access import Webhook, WebhookDelivery
+
+settings = get_settings()
 
 
 async def dispatch_event(db: AsyncSession, owner_id: UUID, event: str, payload: dict) -> None:
@@ -35,6 +39,8 @@ async def dispatch_event(db: AsyncSession, owner_id: UUID, event: str, payload: 
                     await asyncio.sleep(delay)
                 attempts += 1
                 try:
+                    if settings.environment != "development":
+                        await acheck_public_url(hook.url)
                     response = await client.post(
                         hook.url,
                         content=body,
@@ -47,6 +53,9 @@ async def dispatch_event(db: AsyncSession, owner_id: UUID, event: str, payload: 
                     response.raise_for_status()
                     status = "delivered"
                     last_error = None
+                    break
+                except UnsafeURL as exc:
+                    last_error = str(exc)
                     break
                 except httpx.HTTPError as exc:
                     last_error = str(exc)

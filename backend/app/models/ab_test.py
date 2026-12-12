@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from app.core.time import utcnow
 
-from sqlalchemy import String, Text, DateTime, ForeignKey, JSON
+from sqlalchemy import String, DateTime, ForeignKey, JSON
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 

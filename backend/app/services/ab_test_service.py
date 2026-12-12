@@ -14,7 +14,6 @@ from app.core.dataset_snapshot import snapshot_status
 from app.services.metrics import effective_score
 
 
-from app.core.stats import paired_stats as _paired_stats
 
 
 async def _owned_runs(db, eval_run_a_id, eval_run_b_id, owner_id):

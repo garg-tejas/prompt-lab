@@ -3,7 +3,7 @@ import io
 import json
 from typing import List
 
-from fastapi import UploadFile, File, HTTPException
+from fastapi import UploadFile, HTTPException
 
 
 _RESERVED = {"question", "context", "expected_answer"}
@@ -29,7 +29,7 @@ def parse_csv_file(content: bytes) -> List[dict]:
         if not reader.fieldnames:
             raise ValueError("CSV has no headers")
         rows = []
-        for i, row in enumerate(reader, start=2):
+        for row in reader:
             question = row.get("question", "").strip()
             context = row.get("context", "").strip()
             if not question or not context:

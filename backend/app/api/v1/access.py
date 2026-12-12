@@ -9,12 +9,15 @@ from pydantic import BaseModel, ConfigDict, HttpUrl
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.core.crypto import encrypt_secret
+from app.core.url_guard import UnsafeURL, acheck_public_url
 from app.api.deps import get_current_user
 from app.database import get_db
 from app.models.access import ApiToken, Trace, Webhook, WebhookDelivery
 from app.models.user import User
 
+settings = get_settings()
 router = APIRouter(tags=["access"])
 
 DEFAULT_EVENTS = ["eval.completed", "eval.failed", "eval.anomaly"]
@@ -131,6 +134,11 @@ async def create_webhook(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    if settings.environment != "development":
+        try:
+            await acheck_public_url(str(data.url))
+        except UnsafeURL as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
     secret = secrets.token_urlsafe(24)
     hook = Webhook(
         url=str(data.url),

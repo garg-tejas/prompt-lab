@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 from app.core.time import utcnow
 
 from sqlalchemy import String, Integer, Float, Boolean, DateTime, ForeignKey
@@ -7,6 +8,9 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+
+if TYPE_CHECKING:
+    from app.models.user import User
 
 
 class ModelEndpoint(Base):
@@ -25,4 +29,4 @@ class ModelEndpoint(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-    creator: Mapped["User"] = relationship("User")  # type: ignore[name-defined]
+    creator: Mapped["User"] = relationship("User")

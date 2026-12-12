@@ -25,5 +25,5 @@ def decrypt_secret(value: str) -> str:
         return value
     try:
         return _fernet().decrypt(value[len(_PREFIX) :].encode()).decode()
-    except InvalidToken:
-        return value
+    except InvalidToken as exc:
+        raise ValueError("Stored secret cannot be decrypted; SECRET_KEY may have changed") from exc

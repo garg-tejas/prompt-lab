@@ -7,7 +7,7 @@ from uuid import UUID
 from app.core.time import utcnow
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_, func
+from sqlalchemy import select, and_
 from sqlalchemy.orm import selectinload
 
 from app.models.prompt import Prompt, PromptVersion, PromptTag

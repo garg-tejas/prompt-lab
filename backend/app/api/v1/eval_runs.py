@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.csv_safe import csv_safe
 from app.database import get_db
 from app.api.deps import get_current_user
 from app.models.user import User
@@ -28,7 +29,10 @@ async def create_eval_run(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    eval_run = await eval_service.create_eval_run(db, data, user)
+    try:
+        eval_run = await eval_service.create_eval_run(db, data, user)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     execute_eval_run.delay(str(eval_run.id))
     return EvalRunResponse.model_validate(eval_run)
 
@@ -197,7 +201,7 @@ async def export_csv(
         by_name = {s.metric_name: s.human_score if s.human_score is not None else s.score for s in r.scores}
         writer.writerow([
             str(r.dataset_row_id),
-            r.output,
+            csv_safe(r.output),
             r.latency_ms,
             r.input_tokens,
             r.output_tokens,

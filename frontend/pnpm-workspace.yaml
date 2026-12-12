@@ -4,3 +4,4 @@ allowBuilds:
 
 overrides:
   postcss-selector-parser: 7.1.6
+  follow-redirects: 1.16.3

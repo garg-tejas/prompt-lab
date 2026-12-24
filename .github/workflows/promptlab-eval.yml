@@ -20,6 +20,8 @@ on:
         default: answer_correctness
       min_score:
         default: "0.7"
+      min_coverage:
+        default: "0.95"
 jobs:
   eval:
     runs-on: ubuntu-latest
@@ -36,3 +38,4 @@ jobs:
           judge_model_id: ${{ inputs.judge_model_id }}
           metric: ${{ inputs.metric }}
           min_score: ${{ inputs.min_score }}
+          min_coverage: ${{ inputs.min_coverage }}

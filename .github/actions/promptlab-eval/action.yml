@@ -1,5 +1,5 @@
 name: PromptLab eval
-description: Run a PromptLab evaluation and fail the job if a metric is below the floor.
+description: Run a PromptLab evaluation and fail the job if a metric is below the floor or too few rows were scored.
 inputs:
   api_url:
     description: PromptLab origin, without a trailing path
@@ -21,12 +21,18 @@ inputs:
     description: Metric mean that must clear the floor
     default: answer_correctness
   min_score:
+    description: Lowest acceptable metric mean
     default: "0.7"
+  min_coverage:
+    description: Share of eligible rows that must be scored, 0 to 1
+    default: "0.95"
+  timeout_minutes:
+    default: "20"
 runs:
   using: composite
   steps:
     - name: Run eval and check the floor
-      shell: python
+      shell: bash
       env:
         PROMPTLAB_API_URL: ${{ inputs.api_url }}
         PROMPTLAB_API_TOKEN: ${{ inputs.api_token }}
@@ -37,52 +43,6 @@ runs:
         PROMPTLAB_JUDGE_MODEL_ID: ${{ inputs.judge_model_id }}
         PROMPTLAB_METRIC: ${{ inputs.metric }}
         PROMPTLAB_MIN_SCORE: ${{ inputs.min_score }}
-      run: |
-        import json, os, time, urllib.request
-
-        base = os.environ["PROMPTLAB_API_URL"].rstrip("/")
-        token = os.environ["PROMPTLAB_API_TOKEN"]
-        metric = os.environ["PROMPTLAB_METRIC"]
-        floor = float(os.environ["PROMPTLAB_MIN_SCORE"])
-
-        def call(method, path, body=None):
-            data = None if body is None else json.dumps(body).encode()
-            req = urllib.request.Request(
-                base + path,
-                data=data,
-                method=method,
-                headers={
-                    "Authorization": f"Bearer {token}",
-                    "Content-Type": "application/json",
-                },
-            )
-            with urllib.request.urlopen(req) as res:
-                return json.loads(res.read().decode())
-
-        created = call("POST", "/api/v1/eval-runs", {
-            "name": "ci",
-            "prompt_id": os.environ["PROMPTLAB_PROMPT_ID"],
-            "prompt_version_id": os.environ["PROMPTLAB_PROMPT_VERSION_ID"],
-            "dataset_id": os.environ["PROMPTLAB_DATASET_ID"],
-            "model_id": os.environ["PROMPTLAB_MODEL_ID"],
-            "judge_model_id": os.environ["PROMPTLAB_JUDGE_MODEL_ID"],
-            "config": {"concurrency": 4, "retry_count": 2},
-        })
-        run_id = created["id"]
-        status = created["status"]
-        summary = created.get("results_summary")
-        for _ in range(120):
-            if status in ("completed", "failed", "cancelled"):
-                break
-            time.sleep(5)
-            current = call("GET", f"/api/v1/eval-runs/{run_id}")
-            status = current["status"]
-            summary = current.get("results_summary")
-        if status != "completed":
-            raise SystemExit(f"eval {run_id} finished as {status}")
-        mean = ((summary or {}).get("metrics") or {}).get(metric, {}).get("mean")
-        if mean is None:
-            raise SystemExit(f"metric {metric} missing from run {run_id}")
-        print(f"{metric}={mean}")
-        if mean < floor:
-            raise SystemExit(f"{metric} {mean} is below {floor}")
+        PROMPTLAB_MIN_COVERAGE: ${{ inputs.min_coverage }}
+        PROMPTLAB_TIMEOUT_MINUTES: ${{ inputs.timeout_minutes }}
+      run: python3 "$GITHUB_ACTION_PATH/gate.py"

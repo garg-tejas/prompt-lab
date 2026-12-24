@@ -1,15 +1,19 @@
 """Deterministic paired comparison of recorded scores; never calls a model."""
 import math
 
-from app.core.stats import paired_stats
+from app.core.stats import holm_adjust, paired_stats
 
 
 QUALITY_METRICS = {
     "faithfulness", "answer_relevance", "context_precision", "context_recall",
     "answer_correctness",
 }
+# Only these depend on the model's answer, so only these can tell two prompts apart. The
+# context metrics judge the dataset's own question and context, which both runs share.
+# Ordered by preference when the caller names no primary metric.
+DECISION_METRICS = ("answer_correctness", "faithfulness", "answer_relevance")
 LOWER_IS_BETTER = {
-    "latency_ms", "estimated_cost", "input_tokens", "output_tokens", "total_tokens",
+    "latency_ms", "estimated_cost", "judge_cost", "input_tokens", "output_tokens", "total_tokens",
 }
 CONDITIONAL_METRICS = {"context_recall", "answer_correctness"}
 
@@ -46,12 +50,32 @@ def _numeric(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def compare_scores(scores_a: dict, scores_b: dict, expected_a=None, expected_b=None, *, eligible_rows=None) -> tuple:
+def _decide(metrics: dict, primary: str | None, guardrails: list, row_complete: bool) -> tuple[str, str]:
+    label = (primary or "").replace("_", " ")
+    if primary is None or primary not in metrics or metrics[primary]["n"] == 0:
+        return "tie", f"No overall winner: no paired scores for {label or 'any answer-dependent metric'}."
+    if not row_complete:
+        return "tie", "No overall winner: the two runs did not both evaluate every row."
+    if metrics[primary]["coverage_status"] == "unknown":
+        return "tie", f"No overall winner: these runs did not record which rows {label} applies to."
+    if metrics[primary]["coverage_status"] != "complete":
+        return "tie", f"No overall winner: {label} is missing scores for some rows."
+    winner = metrics[primary]["winner"]
+    if winner == "tie":
+        return "tie", f"No overall winner: the difference in {label} is not statistically significant."
+    for name in guardrails:
+        worse = metrics[name]["winner"] not in ("tie", winner)
+        if worse and metrics[name]["p_value_adjusted"] < 0.05:
+            return "tie", f"No overall winner: {label} favours {winner.upper()} but {name.replace('_', ' ')} is significantly worse."
+    return winner, f"{winner.upper()} wins on {label}, the primary metric, and no other answer metric is significantly worse."
+
+
+def compare_scores(scores_a: dict, scores_b: dict, expected_a=None, expected_b=None, *, eligible_rows=None, primary_metric=None) -> tuple:
     """Keep raw A-B deltas, orient winners, and expose all omitted observations.
 
-    An overall winner requires complete recorded coverage and agreement across
-    every quality metric. This is a descriptive comparison, not a release gate or
-    a multiple-comparison-adjusted statistical claim.
+    One primary metric decides the overall winner. It must be fully covered and its
+    difference significant, and no other answer-dependent metric may be significantly worse
+    after Holm correction; such a trade-off is reported as a tie.
     """
     rows_a, rows_b = set(scores_a), set(scores_b)
     union = sorted(rows_a | rows_b)
@@ -100,15 +124,20 @@ def compare_scores(scores_a: dict, scores_b: dict, expected_a=None, expected_b=N
     )
     metric_statuses = {metric["coverage_status"] for metric in metrics.values()}
     metric_coverage = "incomplete" if "incomplete" in metric_statuses else "unknown" if "unknown" in metric_statuses else "complete"
-    quality = [metrics[name]["winner"] for name in names if name in QUALITY_METRICS and metrics[name]["expected_eligible"] != 0]
-    overall = quality[0] if row_complete and metric_coverage == "complete" and quality and len(set(quality)) == 1 else "tie"
+    decisive = [name for name in DECISION_METRICS if name in metrics and metrics[name]["expected_eligible"] != 0]
+    primary = primary_metric or (decisive[0] if decisive else None)
+    guardrails = {name: metrics[name]["p_value"] for name in decisive if name != primary and metrics[name]["p_value"] is not None}
+    for name, adjusted in holm_adjust(guardrails).items():
+        metrics[name]["p_value_adjusted"] = round(adjusted, 6)
+    overall, reason = _decide(metrics, primary, list(guardrails), row_complete)
     coverage["complete"] = row_complete
     coverage["metric_coverage"] = metric_coverage
     summary = {
         "metrics": metrics, "coverage": coverage,
         "overall_winner": overall,
-        "overall_method": "complete_coverage_unanimous_quality_metrics",
-        "decision_note": "Descriptive comparison only; no primary release metric or multiplicity correction is configured. Conditional metric applicability is unknown without an evaluation-time eligibility manifest.",
+        "overall_method": "primary_metric_with_holm_guardrails",
+        "primary_metric": primary,
+        "decision_note": reason,
         "a_wins": sum(metric["winner"] == "a" for metric in metrics.values()),
         "b_wins": sum(metric["winner"] == "b" for metric in metrics.values()),
         "total_samples": len(common),

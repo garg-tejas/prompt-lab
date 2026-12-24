@@ -33,6 +33,13 @@ class Settings(BaseSettings):
     # LLM
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
+    # Model endpoints on private addresses (Ollama, vLLM) outside development.
+    allow_private_model_hosts: bool = False
+
+    # Eval runs: a worker silent for this long is presumed dead, and a run that outlives
+    # the budget is checkpointed and requeued before Celery's hard time limit.
+    eval_lease_seconds: float = 90
+    eval_run_budget_seconds: float = 2400
 
     @model_validator(mode="after")
     def _require_real_secret_in_production(self):

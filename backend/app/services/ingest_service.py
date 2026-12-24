@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.templating import missing_variables
 from app.models.access import Trace
 from app.models.model import ModelEndpoint
 from app.models.prompt import Prompt, PromptVersion
@@ -59,6 +60,9 @@ async def ingest_trace(
         model = await db.get(ModelEndpoint, model_id)
         if not model or model.created_by != owner.id:
             raise ValueError("Model not found")
+        missing = missing_variables(prompt_version.variables or [], variables)
+        if missing:
+            raise ValueError(f"Missing inputs for prompt variables: {', '.join(missing)}")
         response, _ = await call_llm(model, build_messages(prompt_version, variables))
         produced = response.choices[0].message.content or ""
 
@@ -113,7 +117,8 @@ async def score_trace(trace_id: str, judge_model_id: str | None) -> None:
                     name, question, context, trace.output, expected, judge
                 )
             trace.scores = judgments
-            trace.status = "scored"
+            judged = any(item["verdicts"] is not None for item in judgments.values())
+            trace.status = "scored" if judged else "failed"
         except Exception:
             trace.status = "failed"
         await db.commit()

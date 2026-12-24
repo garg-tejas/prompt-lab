@@ -36,13 +36,21 @@ async def _owned_runs(db, eval_run_a_id, eval_run_b_id, owner_id):
 
     if run_a.dataset_id != run_b.dataset_id:
         raise ValueError("Eval runs must use the same dataset")
+    if getattr(run_a, "judge_model_id", None) != getattr(run_b, "judge_model_id", None):
+        raise ValueError("Eval runs must be scored by the same judge model")
+    protocols = {
+        (getattr(run, "results_summary", None) or {}).get("judge_protocol") for run in (run_a, run_b)
+    } - {None}
+    if len(protocols) > 1:
+        raise ValueError("Judge instructions changed between these runs; re-run one of them")
     if snapshot_status(getattr(run_a, "results_summary", None) or {}, getattr(run_b, "results_summary", None) or {}) == "different":
         raise ValueError("Evaluation input snapshots differ; compare runs on identical dataset contents and samples")
     return run_a, run_b
 
 
 async def create_ab_test(
-    db: AsyncSession, name: str, eval_run_a_id: UUID, eval_run_b_id: UUID, owner: User
+    db: AsyncSession, name: str, eval_run_a_id: UUID, eval_run_b_id: UUID, owner: User,
+    primary_metric: str | None = None,
 ) -> ABTest:
     run_a, run_b = await _owned_runs(db, eval_run_a_id, eval_run_b_id, owner.id)
 
@@ -52,6 +60,7 @@ async def create_ab_test(
         eval_run_b_id=eval_run_b_id,
         dataset_id=run_a.dataset_id,
         status="pending",
+        primary_metric=primary_metric,
         created_by=owner.id,
     )
     db.add(ab)
@@ -103,6 +112,7 @@ async def compute_ab_test(db: AsyncSession, ab_test_id: UUID) -> ABTest:
                 rows[row_id].update({
                     "latency_ms": result.latency_ms,
                     "estimated_cost": result.estimated_cost,
+                    "judge_cost": getattr(result, "judge_cost", None),
                     "input_tokens": result.input_tokens,
                     "output_tokens": result.output_tokens,
                 })
@@ -116,11 +126,12 @@ async def compute_ab_test(db: AsyncSession, ab_test_id: UUID) -> ABTest:
             recorded_scores(results_a), recorded_scores(results_b),
             expected_count(run_a), expected_count(run_b),
             eligible_rows=matching_eligibility(run_a.results_summary or {}, run_b.results_summary or {}),
+            primary_metric=getattr(ab, "primary_metric", None),
         )
         summary["dataset_snapshot_status"] = snapshot_status(run_a.results_summary or {}, run_b.results_summary or {})
         if summary["dataset_snapshot_status"] != "matching":
             summary["overall_winner"] = "tie"
-            summary["decision_note"] += " Historical input identity is unverified; no overall preference is declared."
+            summary["decision_note"] = "No overall winner: these runs predate input fingerprints, so identical inputs cannot be verified."
         ab.status = "completed"
         ab.results_summary = summary
         ab.per_sample_breakdown = per_sample

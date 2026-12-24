@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+import httpx
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -47,3 +48,23 @@ async def test_user(db):
 @pytest_asyncio.fixture
 async def other_user(db):
     return await make_user(db, "other")
+
+
+@pytest_asyncio.fixture
+async def api(sessions):
+    """An HTTP client for the real app. Set `api.user` to choose who is calling."""
+    from app.api.deps import get_current_user
+    from app.database import get_db
+    from app.main import app
+
+    async def session():
+        async with sessions() as value:
+            yield value
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test/api/v1") as client:
+        client.user = None
+        app.dependency_overrides[get_db] = session
+        app.dependency_overrides[get_current_user] = lambda: client.user
+        yield client
+    app.dependency_overrides.clear()

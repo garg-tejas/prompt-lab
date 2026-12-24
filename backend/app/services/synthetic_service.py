@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.model import ModelEndpoint
 from app.models.user import User
+from app.core.url_guard import check_model_url
+from app.services.file_parser import clean_text
 from app.services.model_service import get_model_endpoint
 
 
@@ -48,6 +50,7 @@ async def generate_qa_pairs(
             raise LookupError("No judge model available. Register one first.")
 
     prompt = SYNTHETIC_PROMPT.format(context=context, num_pairs=num_pairs)
+    await check_model_url(model.base_url)
     async with AsyncOpenAI(
         base_url=model.base_url, api_key=decrypt_secret(model.api_key), timeout=60.0
     ) as client:
@@ -73,10 +76,16 @@ async def generate_qa_pairs(
 
     rows = []
     for item in data:
-        rows.append({
-            "question": str(item.get("question", "")).strip(),
-            "context": str(item.get("context", "")).strip(),
-            "expected_answer": str(item.get("expected_answer", "")).strip() or None,
-        })
+        if not isinstance(item, dict):
+            continue
+        question, excerpt = clean_text(item.get("question")), clean_text(item.get("context"))
+        if question and excerpt:
+            rows.append({
+                "question": question,
+                "context": excerpt,
+                "expected_answer": clean_text(item.get("expected_answer")) or None,
+            })
+    if not rows:
+        raise ValueError("Model returned no usable question-answer pairs")
 
     return rows

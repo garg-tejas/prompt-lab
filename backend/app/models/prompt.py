@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, List
 from app.core.time import utcnow
 
-from sqlalchemy import String, Text, DateTime, ForeignKey, Table, Column, JSON
+from sqlalchemy import String, Text, DateTime, ForeignKey, Index, Table, Column, JSON, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -56,6 +56,15 @@ class Prompt(Base):
 
 class PromptVersion(Base):
     __tablename__ = "prompt_versions"
+    __table_args__ = (
+        Index(
+            "uq_prompt_versions_production",
+            "prompt_id",
+            unique=True,
+            postgresql_where=text("tag = 'production'"),
+            sqlite_where=text("tag = 'production'"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     prompt_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("prompts.id"), nullable=False)

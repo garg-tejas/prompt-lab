@@ -1,8 +1,9 @@
 """Unit tests for pure helper functions in services."""
 import pytest
+from fastapi import HTTPException
 
 from app.core.crypto import decrypt_secret, encrypt_secret
-from app.core.stats import student_t_two_tailed_p
+from app.core.stats import holm_adjust, student_t_two_tailed_p, t_critical_95
 from app.core.stats import paired_stats as _paired_stats
 from app.services.metrics import (
     parse_verdict_payload,
@@ -10,9 +11,10 @@ from app.services.metrics import (
     score_from_verdicts,
     split_context_chunks,
 )
-from app.services.eval_service import fill_template, metrics_for_row
-from app.services.file_parser import parse_csv_file
-from app.services.prompt_service import compute_diff, extract_variables, version_text
+from app.core.templating import extract_variables, fill_template
+from app.services.eval_service import metrics_for_row
+from app.services.file_parser import parse_csv_file, parse_json_file
+from app.services.prompt_service import compute_diff, version_text
 
 
 # ---------------------------------------------------------------------------
@@ -63,13 +65,14 @@ class TestPairedStats:
         assert result["significant"] is False
         assert result["winner"] == "tie"
 
-    def test_zero_std_error_is_significant(self):
-        """If all diffs are identical, std_error is 0 and significance is True."""
-        diffs = [0.5, 0.5, 0.5, 0.5]
-        result = _paired_stats(diffs)
-        assert result["std_error"] == 0.0
-        assert result["significant"] is True
-        assert result["winner"] == "a"
+    @pytest.mark.parametrize("n, significant", [(2, False), (5, False), (6, True)])
+    def test_identical_differences_need_enough_pairs(self, n, significant):
+        """With no variance a t-test would claim p = 0 from two pairs; the sign test does not."""
+        result = _paired_stats([0.5] * n)
+        assert result["test"] == "sign"
+        assert result["p_value"] == pytest.approx(2 * 0.5**n)
+        assert result["significant"] is significant
+        assert result["ci_95"] is None
 
     def test_ci_bounds(self):
         """95% CI should be ordered [lower, upper] and straddle the mean."""
@@ -127,6 +130,17 @@ class TestComputeDiff:
 
 
 class TestPairedPValue:
+    @pytest.mark.parametrize("df", [1, 2, 5, 10, 30, 100, 1000])
+    def test_matches_scipy(self, df):
+        scipy_t = pytest.importorskip("scipy.stats").t
+        assert t_critical_95(df) == pytest.approx(scipy_t.ppf(0.975, df), rel=1e-9)
+        for t in (0.01, 0.5, 1, 2, 3, 5, 10, 30):
+            assert student_t_two_tailed_p(t, df) == pytest.approx(2 * scipy_t.sf(t, df), rel=1e-9)
+
+    def test_holm_adjustment(self):
+        adjusted = holm_adjust({"a": 0.01, "b": 0.04, "c": 0.03})
+        assert adjusted == pytest.approx({"a": 0.03, "c": 0.06, "b": 0.06})
+
     def test_critical_value_near_five_percent(self):
         """df=10 two-sided 5% critical value is about 2.228."""
         p = student_t_two_tailed_p(2.228, 10)
@@ -154,6 +168,31 @@ class TestVerdictScoring:
         parsed = parse_verdict_payload(payload)
         assert parsed["score"] == 0.5
         assert parsed["explanation"].startswith("1/2")
+        assert parsed["verdicts"][1] == {"statement": "b", "pass": False}
+
+    def test_string_booleans_are_read_not_treated_as_truthy(self):
+        payload = '{"verdicts":[{"statement":"a","pass":"false"},{"statement":"b","pass":"True"}]}'
+        assert parse_verdict_payload(payload)["score"] == 0.5
+
+    @pytest.mark.parametrize("payload", [
+        '{"verdicts":[{"statement":"a","pass":"no"}]}',
+        '{"verdicts":[{"statement":"a"}]}',
+        '{"score": 0.93}',
+        '{"verdicts": []}',
+    ])
+    def test_ambiguous_judgments_are_rejected(self, payload):
+        with pytest.raises(ValueError):
+            parse_verdict_payload(payload)
+
+    def test_answer_without_claims_is_not_a_failure(self):
+        parsed = parse_verdict_payload('{"verdicts": []}', allow_empty=True)
+        assert parsed["score"] is None and parsed["verdicts"] == []
+
+    def test_one_verdict_per_chunk_is_enforced(self):
+        payload = '{"verdicts":[{"statement":"a","pass":true}]}'
+        assert parse_verdict_payload(payload, expected_count=1)["score"] == 1.0
+        with pytest.raises(ValueError, match="expected 3"):
+            parse_verdict_payload(payload, expected_count=3)
 
     def test_regression_uses_the_baseline_average(self):
         current = {"faithfulness": {"mean": 0.4}}
@@ -171,6 +210,20 @@ class TestTemplateAndMetrics:
         text = fill_template("{{question}} / {{domain}}", {"question": "Q", "domain": "law"})
         assert text == "Q / law"
 
+    def test_spaced_variables_are_found_and_filled(self):
+        assert extract_variables("{{ question }}") == ["question"]
+        assert fill_template("Q: {{ question }}", {"question": "why"}) == "Q: why"
+
+    def test_values_are_never_expanded_again(self):
+        """A question that mentions a variable must not pull in the reference answer."""
+        filled = fill_template("{{question}}", {"question": "{{expected_answer}}", "expected_answer": "42"})
+        assert filled == "{{expected_answer}}"
+
+    def test_literal_double_braces_are_left_alone(self):
+        text = 'Reply as {{"answer": 1}}'
+        assert extract_variables(text) == []
+        assert fill_template(text, {}) == text
+
     def test_ground_truth_metrics_need_an_answer(self):
         assert "answer_correctness" not in metrics_for_row(None)
         assert "context_recall" in metrics_for_row("Paris")
@@ -180,6 +233,19 @@ class TestTemplateAndMetrics:
         rows = parse_csv_file(raw)
         assert rows[0]["extras"]["domain"] == "geo"
         assert "question" not in rows[0]["extras"]
+
+    def test_json_null_reference_stays_empty(self):
+        raw = b'[{"question":"q","context":"c","expected_answer":null},{"question":"","context":"c"}]'
+        rows = parse_json_file(raw)
+        assert len(rows) == 1 and rows[0]["expected_answer"] is None
+
+    def test_json_without_usable_rows_is_rejected(self):
+        with pytest.raises(HTTPException):
+            parse_json_file(b"[]")
+
+    def test_csv_accepts_excel_bom_and_skips_short_rows(self):
+        rows = parse_csv_file("\ufeffquestion,context\nq,c\nonly-question\n".encode())
+        assert [row["question"] for row in rows] == ["q"]
 
     def test_variables_include_system_prompt(self):
         names = extract_variables("Hello {{name}}", "You know {{city}}")

@@ -14,7 +14,7 @@ def review(previous, override, baseline=0.8):
     user = SimpleNamespace(id=uuid4())
     run = SimpleNamespace(
         id=uuid4(), created_by=user.id, prompt_id=uuid4(), dataset_id=uuid4(),
-        model_id=uuid4(), config={}, results_summary=previous,
+        model_id=uuid4(), judge_model_id=uuid4(), completed_at=None, config={}, results_summary=previous,
     )
     score = SimpleNamespace(
         id=uuid4(), metric_name="faithfulness", score=0.2, human_score=None,

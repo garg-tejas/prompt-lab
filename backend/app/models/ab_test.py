@@ -18,6 +18,7 @@ class ABTest(Base):
     eval_run_b_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("eval_runs.id"), nullable=False)
     dataset_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("datasets.id"), nullable=False)
     status: Mapped[str] = mapped_column(String, default="pending")  # pending, running, completed, failed
+    primary_metric: Mapped[str | None] = mapped_column(String, nullable=True)
     results_summary: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     per_sample_breakdown: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)

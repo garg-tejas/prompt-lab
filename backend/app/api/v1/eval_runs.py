@@ -15,7 +15,7 @@ from app.database import get_db
 from app.api.deps import get_current_user
 from app.models.user import User
 from app.services import eval_service
-from app.services.metrics import effective_score
+from app.services.metrics import summary_value
 from app.models.eval import EvalResult, MetricScore
 from app.schemas.eval import EvalRunCreate, EvalRunResponse, EvalRunDetailResponse
 from app.tasks.eval_tasks import execute_eval_run
@@ -82,7 +82,7 @@ async def review_score(
     buckets: dict[str, list] = {}
     for item in stored.scalars().all():
         buckets.setdefault(item.metric_name, []).append(
-            effective_score(item.score, item.human_score)
+            summary_value(item)
         )
     previous = run.results_summary or {}
     progress = previous.get("progress") or {}
@@ -156,11 +156,15 @@ async def export_json(
                 "input_tokens": r.input_tokens,
                 "output_tokens": r.output_tokens,
                 "estimated_cost": r.estimated_cost,
+                "judge_cost": r.judge_cost,
                 "scores": [
                     {
                         "metric_name": s.metric_name,
                         "score": s.score,
+                        "human_score": s.human_score,
+                        "human_note": s.human_note,
                         "explanation": s.explanation,
+                        "verdicts": s.verdicts,
                     }
                     for s in r.scores
                 ],
@@ -195,6 +199,7 @@ async def export_csv(
         "input_tokens",
         "output_tokens",
         "estimated_cost",
+        "judge_cost",
         *metric_names,
     ])
     for r in run.results:
@@ -206,6 +211,7 @@ async def export_csv(
             r.input_tokens,
             r.output_tokens,
             r.estimated_cost,
+            r.judge_cost,
             *[by_name.get(name, "") for name in metric_names],
         ])
 

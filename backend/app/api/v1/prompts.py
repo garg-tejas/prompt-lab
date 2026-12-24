@@ -137,8 +137,8 @@ async def fork_prompt(
 ):
     try:
         new_prompt = await prompt_service.fork_prompt(db, prompt_id, body.version_id, body.new_name, user)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     return _build_prompt_detail(new_prompt)
 
 

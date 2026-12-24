@@ -1,25 +1,17 @@
 import difflib
 import hashlib
 import time
-import re
 from typing import List, Optional
 from uuid import UUID
 from app.core.time import utcnow
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, update
 from sqlalchemy.orm import selectinload
 
+from app.core.templating import extract_variables
 from app.models.prompt import Prompt, PromptVersion, PromptTag
 from app.models.user import User
-
-
-def extract_variables(*contents: str | None) -> List[str]:
-    matches: List[str] = []
-    for content in contents:
-        if content:
-            matches.extend(re.findall(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}", content))
-    return list(dict.fromkeys(matches))
 
 
 def _message_text(messages: list | None) -> str:
@@ -194,20 +186,9 @@ async def promote_version(
     if tag not in ("dev", "staging", "production"):
         raise ValueError("Invalid tag. Must be dev, staging, or production")
 
-    if tag == "production":
-        result = await db.execute(
-            select(PromptVersion).where(
-                and_(
-                    PromptVersion.prompt_id == prompt_id,
-                    PromptVersion.tag == "production",
-                )
-            )
-        )
-        current_prod = result.scalar_one_or_none()
-        if current_prod:
-            current_prod.tag = None
-            await db.flush()
-
+    # Lock the prompt so concurrent promotions queue up; the partial unique index on
+    # production versions is the backstop.
+    await db.execute(select(Prompt.id).where(Prompt.id == prompt_id).with_for_update())
     result = await db.execute(
         select(PromptVersion).where(
             and_(
@@ -220,6 +201,17 @@ async def promote_version(
     if not version:
         raise ValueError("Version not found")
 
+    if tag == "production":
+        await db.execute(
+            update(PromptVersion)
+            .where(
+                PromptVersion.prompt_id == prompt_id,
+                PromptVersion.tag == "production",
+                PromptVersion.id != version_id,
+            )
+            .values(tag=None)
+        )
+
     version.tag = tag
     await db.commit()
     await db.refresh(version)
@@ -229,6 +221,10 @@ async def promote_version(
 async def fork_prompt(
     db: AsyncSession, prompt_id: UUID, version_id: UUID, new_name: str, user: User
 ) -> Prompt:
+    source = await db.get(Prompt, prompt_id)
+    if source is None or source.owner_id != user.id:
+        raise LookupError("Prompt not found")
+
     result = await db.execute(
         select(PromptVersion).where(
             and_(
@@ -239,7 +235,7 @@ async def fork_prompt(
     )
     source_version = result.scalar_one_or_none()
     if not source_version:
-        raise ValueError("Source version not found")
+        raise LookupError("Source version not found")
 
     new_prompt = Prompt(
         name=new_name,

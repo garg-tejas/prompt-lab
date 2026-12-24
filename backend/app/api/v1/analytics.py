@@ -67,7 +67,9 @@ async def compare_runs(
     if len(runs) != 2:
         raise HTTPException(status_code=404, detail="One or both runs not found")
 
-    run_a, run_b = runs
+    # The query returns rows in any order; A and B are whatever the caller named them.
+    by_id = {run.id: run for run in runs}
+    run_a, run_b = by_id[run_a_id], by_id[run_b_id]
     for r in runs:
         if r.created_by != user.id:
             raise HTTPException(status_code=404, detail="Run not found")

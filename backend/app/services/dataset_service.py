@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.models.dataset import Dataset, DatasetRow
+from app.models.eval import EvalRun
 from app.models.user import User
 
 
@@ -58,6 +59,13 @@ async def list_datasets(db: AsyncSession, owner: User) -> List[Dataset]:
     return list(result.scalars().all())
 
 
+class ResourceInUse(Exception):
+    """Deleting this would orphan recorded evaluation history."""
+
+
 async def delete_dataset(db: AsyncSession, dataset: Dataset) -> None:
+    used = await db.scalar(select(EvalRun.id).where(EvalRun.dataset_id == dataset.id).limit(1))
+    if used:
+        raise ResourceInUse("Dataset is used by eval runs and cannot be deleted")
     await db.delete(dataset)
     await db.commit()

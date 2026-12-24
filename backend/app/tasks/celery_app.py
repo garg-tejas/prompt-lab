@@ -21,4 +21,10 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,
     task_acks_late=True,
     task_reject_on_worker_lost=True,
+    beat_schedule={
+        "recover-stale-runs": {
+            "task": "app.tasks.eval_tasks.recover_stale_runs",
+            "schedule": 60.0,
+        },
+    },
 )

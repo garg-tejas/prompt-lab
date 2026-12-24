@@ -22,7 +22,7 @@ async def create_ab_test(
 ):
     try:
         ab = await ab_test_service.create_ab_test(
-            db, data.name, data.eval_run_a_id, data.eval_run_b_id, user
+            db, data.name, data.eval_run_a_id, data.eval_run_b_id, user, data.primary_metric
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

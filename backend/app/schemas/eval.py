@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 # Dataset Schemas
@@ -68,9 +68,12 @@ class ModelEndpointResponse(ModelEndpointBase):
 
 # EvalRun Schemas
 class EvalConfig(BaseModel):
-    sample_size: Optional[int] = None
-    concurrency: int = 5
-    retry_count: int = 2
+    sample_size: Optional[int] = Field(default=None, ge=1)
+    sample_seed: int = 0
+    concurrency: int = Field(default=5, ge=1, le=50)
+    retry_count: int = Field(default=2, ge=0, le=5)
+    min_coverage: float = Field(default=0.95, ge=0, le=1)
+    anomaly_drop: float = Field(default=0.1, gt=0, le=1)
 
 
 class EvalRunBase(BaseModel):
@@ -115,6 +118,7 @@ class MetricScoreResponse(BaseModel):
     human_score: Optional[float] = None
     human_note: Optional[str] = None
     explanation: Optional[str] = None
+    verdicts: Optional[List[dict]] = None
     judge_model_id: UUID
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
@@ -128,6 +132,7 @@ class EvalResultResponse(BaseModel):
     input_tokens: int
     output_tokens: int
     estimated_cost: float
+    judge_cost: Optional[float] = None
     created_at: datetime
     scores: List[MetricScoreResponse]
     model_config = ConfigDict(from_attributes=True)

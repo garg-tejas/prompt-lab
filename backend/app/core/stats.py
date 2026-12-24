@@ -76,55 +76,61 @@ def t_critical_95(df: int) -> float:
     return (lo + hi) / 2.0
 
 
+def sign_test_p(n: int) -> float:
+    """Two-sided exact sign test when all n paired differences share a sign."""
+    return min(1.0, 2.0 * 0.5**n)
+
+
+def holm_adjust(p_values: dict[str, float]) -> dict[str, float]:
+    """Holm step-down adjustment; controls the chance of any false positive in the family."""
+    adjusted, running = {}, 0.0
+    ordered = sorted(p_values.items(), key=lambda item: item[1])
+    for index, (name, p) in enumerate(ordered):
+        running = max(running, min(1.0, p * (len(ordered) - index)))
+        adjusted[name] = running
+    return adjusted
+
+
 def paired_stats(diffs: List[float]) -> dict:
-    """Paired t-test. Significance is a two-sided p-value under 0.05."""
+    """Paired t-test, two-sided at 0.05.
+
+    When every difference is identical the t statistic is undefined (it would report p = 0
+    from as few as two pairs), so an exact sign test decides and no interval is given.
+    """
     n = len(diffs)
+    empty = {
+        "mean_diff": round(diffs[0], 4) if n == 1 else None,
+        "std_dev": None, "std_error": None, "n": n, "t_stat": None, "p_value": None,
+        "significant": False, "winner": "tie", "ci_95": None, "test": None,
+    }
     if n < 2:
-        return {
-            "mean_diff": round(diffs[0], 4) if n == 1 else None,
-            "std_dev": None,
-            "std_error": None,
-            "n": n,
-            "t_stat": None,
-            "p_value": None,
-            "significant": False,
-            "winner": "tie",
-            "ci_95": None,
-        }
+        return empty
 
     mean_diff = sum(diffs) / n
-    variance = sum((d - mean_diff) ** 2 for d in diffs) / (n - 1)
-    std_dev = variance ** 0.5
+    std_dev = (sum((d - mean_diff) ** 2 for d in diffs) / (n - 1)) ** 0.5
     std_error = std_dev / (n ** 0.5)
     df = n - 1
 
-    if std_error == 0:
-        significant = mean_diff != 0
-        p_value = 0.0 if significant else 1.0
-        t_stat = math.inf if significant else 0.0
+    if std_dev < 1e-12:
+        test, t_stat, ci = "sign", None, None
+        p_value = sign_test_p(n) if abs(mean_diff) > 1e-12 else 1.0
     else:
-        t_stat = mean_diff / std_error
-        p_value = student_t_two_tailed_p(t_stat, df)
-        significant = p_value < 0.05
+        test = "paired_t"
+        t_stat = round(mean_diff / std_error, 4)
+        p_value = student_t_two_tailed_p(mean_diff / std_error, df)
+        margin = t_critical_95(df) * std_error
+        ci = [round(mean_diff - margin, 4), round(mean_diff + margin, 4)]
 
-    if significant:
-        winner = "a" if mean_diff > 0 else "b"
-    else:
-        winner = "tie"
-
-    crit = t_critical_95(df)
-    ci_lower = mean_diff - crit * std_error
-    ci_upper = mean_diff + crit * std_error
-    t_out = None if t_stat == math.inf else round(t_stat, 4)
-
+    significant = p_value < 0.05
     return {
         "mean_diff": round(mean_diff, 4),
         "std_dev": round(std_dev, 4),
         "std_error": round(std_error, 4),
         "n": n,
-        "t_stat": t_out,
+        "t_stat": t_stat,
         "p_value": round(p_value, 6),
         "significant": significant,
-        "winner": winner,
-        "ci_95": [round(ci_lower, 4), round(ci_upper, 4)],
+        "winner": ("a" if mean_diff > 0 else "b") if significant else "tie",
+        "ci_95": ci,
+        "test": test,
     }

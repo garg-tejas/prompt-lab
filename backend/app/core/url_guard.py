@@ -3,6 +3,11 @@ import ipaddress
 import socket
 from urllib.parse import urlsplit
 
+from app.config import get_settings
+
+# NAT64 prefixes embed an IPv4 address, which may itself be private.
+_NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+
 
 class UnsafeURL(ValueError):
     pass
@@ -10,6 +15,8 @@ class UnsafeURL(ValueError):
 
 def _is_public(addr: str) -> bool:
     ip = ipaddress.ip_address(addr.split("%")[0])
+    if ip.version == 6 and any(ip in network for network in _NAT64):
+        return False
     return ip.is_global and not ip.is_multicast
 
 
@@ -29,3 +36,10 @@ def check_public_url(url: str) -> None:
 
 async def acheck_public_url(url: str) -> None:
     await asyncio.to_thread(check_public_url, url)
+
+
+async def check_model_url(url: str) -> None:
+    """Model endpoints are user-supplied, so they get the same guard as webhooks."""
+    settings = get_settings()
+    if settings.environment != "development" and not settings.allow_private_model_hosts:
+        await acheck_public_url(url)

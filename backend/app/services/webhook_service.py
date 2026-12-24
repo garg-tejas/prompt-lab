@@ -57,7 +57,7 @@ async def dispatch_event(db: AsyncSession, owner_id: UUID, event: str, payload: 
                 except UnsafeURL as exc:
                     last_error = str(exc)
                     break
-                except httpx.HTTPError as exc:
+                except (httpx.HTTPError, httpx.InvalidURL) as exc:
                     last_error = str(exc)
             db.add(
                 WebhookDelivery(

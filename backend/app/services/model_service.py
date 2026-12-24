@@ -2,14 +2,18 @@ from typing import List, Optional
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.core.crypto import encrypt_secret
+from app.core.url_guard import check_model_url
+from app.models.eval import EvalRun
 from app.models.model import ModelEndpoint
 from app.models.user import User
+from app.services.dataset_service import ResourceInUse
 
 
 async def create_model_endpoint(db: AsyncSession, data, owner: User) -> ModelEndpoint:
+    await check_model_url(data.base_url)
     model = ModelEndpoint(
         name=data.name,
         model_name=data.model_name,
@@ -43,5 +47,12 @@ async def list_model_endpoints(db: AsyncSession, owner: User) -> List[ModelEndpo
 
 
 async def delete_model_endpoint(db: AsyncSession, model: ModelEndpoint) -> None:
+    used = await db.scalar(
+        select(EvalRun.id)
+        .where(or_(EvalRun.model_id == model.id, EvalRun.judge_model_id == model.id))
+        .limit(1)
+    )
+    if used:
+        raise ResourceInUse("Model is used by eval runs and cannot be deleted")
     await db.delete(model)
     await db.commit()

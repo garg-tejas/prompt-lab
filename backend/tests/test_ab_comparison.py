@@ -11,11 +11,12 @@ from app.services.ab_test_service import _owned_runs, compute_ab_test, create_ab
 
 
 def test_lower_cost_wins_without_reversing_raw_delta():
-    a = {str(i): {"latency_ms": 10, "faithfulness": 0.9} for i in range(3)}
-    b = {str(i): {"latency_ms": 20, "faithfulness": 0.5} for i in range(3)}
-    summary, rows = compare_scores(a, b, 3, 3)
-    assert summary["metrics"]["latency_ms"]["mean_diff"] == -10
-    assert summary["metrics"]["latency_ms"]["ci_95"] == [-10, -10]
+    a = {str(i): {"latency_ms": 10 + i % 2, "faithfulness": 0.9} for i in range(6)}
+    b = {str(i): {"latency_ms": 20, "faithfulness": 0.5 + 0.1 * (i % 2)} for i in range(6)}
+    summary, rows = compare_scores(a, b, 6, 6)
+    assert summary["metrics"]["latency_ms"]["mean_diff"] == -9.5
+    lower, upper = summary["metrics"]["latency_ms"]["ci_95"]
+    assert lower < -9.5 < upper < 0
     assert summary["metrics"]["latency_ms"]["winner"] == "a"
     assert summary["overall_winner"] == "a"
     assert rows[0]["wins"]["a"] == 2
@@ -45,10 +46,11 @@ def test_invalid_scores_are_excluded(invalid):
 
 
 def test_quality_tradeoff_is_not_hidden_by_cost_metric_votes():
-    a = {str(i): {"faithfulness": 1, "answer_correctness": 0, "latency_ms": 1} for i in range(3)}
-    b = {str(i): {"faithfulness": 0, "answer_correctness": 1, "latency_ms": 5} for i in range(3)}
-    summary, _ = compare_scores(a, b, 3, 3)
+    a = {str(i): {"faithfulness": 1, "answer_correctness": 0, "latency_ms": 1} for i in range(6)}
+    b = {str(i): {"faithfulness": 0, "answer_correctness": 1, "latency_ms": 5} for i in range(6)}
+    summary, _ = compare_scores(a, b, 6, 6, eligible_rows={"answer_correctness": list(a)})
     assert summary["overall_winner"] == "tie"
+    assert "faithfulness is significantly worse" in summary["decision_note"]
     assert summary["a_wins"] == 2
 
 
@@ -60,8 +62,8 @@ def test_unknown_direction_never_gets_assumed_winner():
 
 
 def test_unknown_expected_count_prevents_overall_claim():
-    a = {"a": {"faithfulness": 1}, "b": {"faithfulness": 1}}
-    b = {"a": {"faithfulness": 0}, "b": {"faithfulness": 0}}
+    a = {str(i): {"faithfulness": 1} for i in range(6)}
+    b = {str(i): {"faithfulness": 0} for i in range(6)}
     summary, _ = compare_scores(a, b)
     assert summary["metrics"]["faithfulness"]["winner"] == "a"
     assert summary["overall_winner"] == "tie"
@@ -128,7 +130,7 @@ def test_rejects_incompatible_runs(change, message):
 
 def test_compute_uses_human_overrides_and_records_missing_results():
     owner = uuid4()
-    a, b = run(owner, results_summary={"total_samples": 3}), run(owner, results_summary={"total_samples": 3})
+    a, b = run(owner, results_summary={"total_samples": 7}), run(owner, results_summary={"total_samples": 7})
     ab = SimpleNamespace(eval_run_a_id=a.id, eval_run_b_id=b.id, created_by=owner)
 
     def recorded(row_id, score, human):
@@ -141,8 +143,8 @@ def test_compute_uses_human_overrides_and_records_missing_results():
     db = SimpleNamespace(
         execute=AsyncMock(side_effect=[
             SimpleNamespace(scalar_one_or_none=lambda: ab), fake_result([b, a]),
-            fake_result([recorded("row1", 1, 0), recorded("row2", 1, 0)]),
-            fake_result([recorded("row1", 0, 1), recorded("row2", 0, 1)]),
+            fake_result([recorded(f"row{i}", 1, 0) for i in range(6)]),
+            fake_result([recorded(f"row{i}", 0, 1) for i in range(6)]),
         ]),
         commit=AsyncMock(),
     )
@@ -180,16 +182,16 @@ def test_conditional_coverage_is_unknown_without_historical_manifest():
 
 
 def test_known_inapplicable_rows_do_not_become_missing_scores():
-    a = {str(i): {"faithfulness": 1, **({"answer_correctness": 1} if i < 2 else {})} for i in range(3)}
-    b = {str(i): {"faithfulness": 0, **({"answer_correctness": 0} if i < 2 else {})} for i in range(3)}
-    summary, rows = compare_scores(a, b, 3, 3, eligible_rows={"answer_correctness": ["0", "1"]})
+    a = {str(i): {"faithfulness": 1, **({"answer_correctness": 1} if i < 6 else {})} for i in range(7)}
+    b = {str(i): {"faithfulness": 0, **({"answer_correctness": 0} if i < 6 else {})} for i in range(7)}
+    summary, rows = compare_scores(a, b, 7, 7, eligible_rows={"answer_correctness": [str(i) for i in range(6)]})
     metric = summary["metrics"]["answer_correctness"]
-    assert metric["not_applicable_row_ids"] == ["2"]
+    assert metric["not_applicable_row_ids"] == ["6"]
     assert metric["missing_score_row_ids"] == []
     assert metric["coverage_status"] == "complete"
     assert summary["coverage"]["metric_coverage"] == "complete"
     assert summary["overall_winner"] == "a"
-    assert rows[2]["not_applicable_metrics"] == ["answer_correctness"]
+    assert rows[6]["not_applicable_metrics"] == ["answer_correctness"]
 
 
 def test_missing_eligible_score_still_blocks_preference():
@@ -218,3 +220,51 @@ def test_summary_preserves_evaluation_time_applicability():
     summary = _summarize({}, 2, 0, 0, manifest)
     assert summary["metric_eligible_rows"] == manifest
     assert "metric_eligible_rows" not in _summarize({}, 2, 0, 0)
+
+
+def _five_metrics(answer_score, context_score=1.0):
+    return {
+        "faithfulness": answer_score, "answer_relevance": answer_score,
+        "answer_correctness": answer_score,
+        "context_precision": context_score, "context_recall": context_score,
+    }
+
+
+_ALL = [str(i) for i in range(8)]
+_ELIGIBLE = {"answer_correctness": _ALL, "context_recall": _ALL}
+
+
+def test_better_prompt_wins_although_context_metrics_tie():
+    """Context metrics never see the answer, so they tie and must not veto a winner."""
+    a = {row: _five_metrics(1.0) for row in _ALL}
+    b = {row: _five_metrics(0.25 + 0.05 * (int(row) % 3)) for row in _ALL}
+    summary, _ = compare_scores(a, b, 8, 8, eligible_rows=_ELIGIBLE)
+    assert summary["metrics"]["context_precision"]["winner"] == "tie"
+    assert summary["primary_metric"] == "answer_correctness"
+    assert summary["overall_winner"] == "a"
+
+
+def test_caller_chooses_the_primary_metric():
+    a = {row: {"answer_correctness": 0.5, "faithfulness": 1.0} for row in _ALL}
+    b = {row: {"answer_correctness": 0.5, "faithfulness": 0.1 * (int(row) % 3)} for row in _ALL}
+    eligible = {"answer_correctness": _ALL}
+    default, _ = compare_scores(a, b, 8, 8, eligible_rows=eligible)
+    chosen, _ = compare_scores(a, b, 8, 8, eligible_rows=eligible, primary_metric="faithfulness")
+    assert default["overall_winner"] == "tie"
+    assert "not statistically significant" in default["decision_note"]
+    assert chosen["overall_winner"] == "a"
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"judge_model_id": "other-judge"}, "same judge"),
+    ({"results_summary": {"judge_protocol": "new"}}, "Judge instructions changed"),
+])
+def test_rejects_runs_scored_differently(change, message):
+    owner = uuid4()
+    a = run(owner, judge_model_id="judge", results_summary={"judge_protocol": "old"})
+    b = run(owner, judge_model_id="judge", results_summary={"judge_protocol": "old"})
+    for key, value in change.items():
+        setattr(b, key, value)
+    db = SimpleNamespace(execute=AsyncMock(return_value=fake_result([a, b])))
+    with pytest.raises(ValueError, match=message):
+        asyncio.run(_owned_runs(db, a.id, b.id, owner))

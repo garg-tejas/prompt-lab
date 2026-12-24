@@ -5,6 +5,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.database import get_db
 from app.core.security import verify_clerk_token
@@ -53,7 +54,13 @@ async def get_current_user(
 
         user = User(clerk_id=clerk_id, email=email or None, name=name or None)
         db.add(user)
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            # A parallel first request created the same user.
+            await db.rollback()
+            result = await db.execute(select(User).where(User.clerk_id == clerk_id))
+            return result.scalar_one()
         await db.refresh(user)
 
     return user

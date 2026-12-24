@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, HttpUrl
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -178,6 +178,7 @@ async def delete_webhook(
     hook = await db.get(Webhook, webhook_id)
     if not hook or hook.created_by != user.id:
         raise HTTPException(status_code=404, detail="Webhook not found")
+    await db.execute(delete(WebhookDelivery).where(WebhookDelivery.webhook_id == hook.id))
     await db.delete(hook)
     await db.commit()
     return {"ok": True}

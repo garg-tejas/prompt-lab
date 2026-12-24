@@ -44,6 +44,8 @@ async def upload_dataset(
 ):
     try:
         rows = await file_parser.parse_upload_file(file)
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"File parsing error: {e}")
 
@@ -172,5 +174,8 @@ async def delete_dataset(
     dataset = await dataset_service.get_dataset(db, dataset_id)
     if not dataset or dataset.owner_id != user.id:
         raise HTTPException(status_code=404, detail="Dataset not found")
-    await dataset_service.delete_dataset(db, dataset)
+    try:
+        await dataset_service.delete_dataset(db, dataset)
+    except dataset_service.ResourceInUse as e:
+        raise HTTPException(status_code=409, detail=str(e))
     return {"ok": True}

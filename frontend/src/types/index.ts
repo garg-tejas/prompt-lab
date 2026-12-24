@@ -6,6 +6,7 @@ export interface PromptTag {
 export interface PromptVersion {
   id: string;
   prompt_id: string;
+  parent_id: string | null;
   version_hash: string;
   commit_message: string;
   content: string;

@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import NotFound
 from app.core.templating import missing_variables
 from app.models.access import Trace
 from app.models.model import ModelEndpoint
@@ -17,7 +18,7 @@ async def resolve_version(
 ) -> PromptVersion:
     prompt = await db.get(Prompt, prompt_id)
     if not prompt or prompt.owner_id != owner.id:
-        raise ValueError("Prompt not found")
+        raise NotFound("Prompt not found")
 
     query = select(PromptVersion).where(PromptVersion.prompt_id == prompt_id)
     if not version or version == "production":
@@ -29,7 +30,7 @@ async def resolve_version(
     result = await db.execute(query.order_by(PromptVersion.created_at.desc()).limit(1))
     found = result.scalar_one_or_none()
     if not found:
-        raise ValueError("Prompt version not found")
+        raise NotFound("Prompt version not found")
     return found
 
 
@@ -45,6 +46,10 @@ async def ingest_trace(
     score: bool,
 ) -> Trace:
     prompt_version = await resolve_version(db, prompt_id, version, owner)
+    if judge_model_id:
+        judge = await db.get(ModelEndpoint, judge_model_id)
+        if not judge or judge.created_by != owner.id:
+            raise NotFound("Judge model not found")
     variables = {
         "question": inputs.get("question", ""),
         "context": inputs.get("context", ""),
@@ -59,7 +64,7 @@ async def ingest_trace(
             raise ValueError("model_id is required when output is omitted")
         model = await db.get(ModelEndpoint, model_id)
         if not model or model.created_by != owner.id:
-            raise ValueError("Model not found")
+            raise NotFound("Model not found")
         missing = missing_variables(prompt_version.variables or [], variables)
         if missing:
             raise ValueError(f"Missing inputs for prompt variables: {', '.join(missing)}")

@@ -1,5 +1,6 @@
 import difflib
 import hashlib
+import json
 import time
 from typing import List, Optional
 from uuid import UUID
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_, update
 from sqlalchemy.orm import selectinload
 
+from app.core.errors import NotFound
 from app.core.templating import extract_variables
 from app.models.prompt import Prompt, PromptVersion, PromptTag
 from app.models.user import User
@@ -22,13 +24,19 @@ def _message_text(messages: list | None) -> str:
     return "\n".join(parts)
 
 
-def generate_version_hash(content: str) -> str:
-    return hashlib.sha256(f"{content}{time.time()}".encode()).hexdigest()[:7]
+def generate_version_hash(
+    content: str,
+    commit_message: str = "",
+    system_content: str | None = None,
+    messages: list | None = None,
+    parent_hash: str | None = None,
+) -> str:
+    """Like a git commit ID: covers the content, message, time and parent version."""
+    parts = [parent_hash, system_content or "", messages or [], content, commit_message, time.time()]
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:7]
 
 
 def version_text(version: PromptVersion) -> str:
-    import json
-
     messages = json.dumps(version.messages or [], sort_keys=True)
     return "\n".join([version.system_content or "", messages, version.content or ""])
 
@@ -69,7 +77,10 @@ async def create_prompt(db: AsyncSession, data, owner: User) -> Prompt:
     version = PromptVersion(
         prompt_id=prompt.id,
         version_hash=generate_version_hash(
-            f"{getattr(data, 'system_content', None) or ''}{data.content}"
+            data.content,
+            data.commit_message,
+            getattr(data, "system_content", None),
+            getattr(data, "messages", None),
         ),
         commit_message=data.commit_message,
         content=data.content,
@@ -155,9 +166,21 @@ async def create_version(
     system_content: str | None = None,
     messages: list | None = None,
 ) -> PromptVersion:
+    # Lock the prompt so concurrent commits form a chain instead of sharing a parent.
+    await db.execute(select(Prompt.id).where(Prompt.id == prompt_id).with_for_update())
+    latest = await db.execute(
+        select(PromptVersion)
+        .where(PromptVersion.prompt_id == prompt_id)
+        .order_by(PromptVersion.created_at.desc())
+        .limit(1)
+    )
+    parent = latest.scalar_one_or_none()
     version = PromptVersion(
         prompt_id=prompt_id,
-        version_hash=generate_version_hash(f"{system_content or ''}{content}{_message_text(messages)}"),
+        parent_id=parent.id if parent else None,
+        version_hash=generate_version_hash(
+            content, commit_message, system_content, messages, parent.version_hash if parent else None
+        ),
         commit_message=commit_message,
         content=content,
         system_content=system_content or None,
@@ -199,7 +222,7 @@ async def promote_version(
     )
     version = result.scalar_one_or_none()
     if not version:
-        raise ValueError("Version not found")
+        raise NotFound("Version not found")
 
     if tag == "production":
         await db.execute(
@@ -223,7 +246,7 @@ async def fork_prompt(
 ) -> Prompt:
     source = await db.get(Prompt, prompt_id)
     if source is None or source.owner_id != user.id:
-        raise LookupError("Prompt not found")
+        raise NotFound("Prompt not found")
 
     result = await db.execute(
         select(PromptVersion).where(
@@ -235,7 +258,7 @@ async def fork_prompt(
     )
     source_version = result.scalar_one_or_none()
     if not source_version:
-        raise LookupError("Source version not found")
+        raise NotFound("Source version not found")
 
     new_prompt = Prompt(
         name=new_name,
@@ -245,10 +268,18 @@ async def fork_prompt(
     db.add(new_prompt)
     await db.flush()
 
+    commit_message = f"Forked from version {source_version.version_hash}"
     new_version = PromptVersion(
         prompt_id=new_prompt.id,
-        version_hash=generate_version_hash(source_version.content),
-        commit_message=f"Forked from version {source_version.version_hash}",
+        parent_id=source_version.id,
+        version_hash=generate_version_hash(
+            source_version.content,
+            commit_message,
+            source_version.system_content,
+            source_version.messages,
+            source_version.version_hash,
+        ),
+        commit_message=commit_message,
         content=source_version.content,
         system_content=source_version.system_content,
         messages=source_version.messages,

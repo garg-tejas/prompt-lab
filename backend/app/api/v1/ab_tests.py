@@ -24,6 +24,8 @@ async def create_ab_test(
         ab = await ab_test_service.create_ab_test(
             db, data.name, data.eval_run_a_id, data.eval_run_b_id, user, data.primary_metric
         )
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     execute_ab_test.delay(str(ab.id))

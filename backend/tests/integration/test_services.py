@@ -87,6 +87,18 @@ async def test_only_one_of_many_workers_claims_a_run(db, sessions, test_user, mo
     assert len(busy) == 9
 
 
+async def test_concurrent_commits_form_one_chain(db, sessions, test_user):
+    s = await seed(db, test_user)
+
+    async def commit(index):
+        async with sessions() as session:
+            await prompt_service.create_version(session, s.prompt.id, f"v{index}", "c", test_user)
+
+    await asyncio.gather(*[commit(i) for i in range(8)])
+    parents = (await db.execute(select(PromptVersion.parent_id))).scalars().all()
+    assert len(parents) == 9 and len(set(parents)) == 9
+
+
 async def test_concurrent_promotions_leave_one_production_version(db, sessions, test_user):
     s = await seed(db, test_user)
     versions = [
@@ -131,7 +143,7 @@ async def test_migration_cleans_up_duplicates_before_adding_constraints(db, test
     s = await seed(db, test_user, rows=1)
     run = await add_run(db, s)
     await db.commit()
-    assert alembic("downgrade", "-1").returncode == 0
+    assert alembic("downgrade", "e7c3a1b90f44").returncode == 0
     async with engine.begin() as conn:
         for _ in range(2):
             await conn.execute(text(
@@ -150,6 +162,8 @@ async def test_migration_cleans_up_duplicates_before_adding_constraints(db, test
         select(PromptVersion.content).where(PromptVersion.tag == "production")
     )).scalars().all()
     assert kept == ["newer"]
+    parent = await db.scalar(select(PromptVersion.parent_id).where(PromptVersion.content == "newer"))
+    assert parent == s.version.id
     with pytest.raises(IntegrityError):
         async with engine.begin() as conn:
             await conn.execute(text("UPDATE prompt_versions SET tag = 'production'"))

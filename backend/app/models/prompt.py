@@ -68,6 +68,10 @@ class PromptVersion(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     prompt_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("prompts.id"), nullable=False)
+    # The version this one was based on; a fork points at the version it was forked from.
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("prompt_versions.id", name="fk_prompt_versions_parent"), nullable=True
+    )
     version_hash: Mapped[str] = mapped_column(String(7), nullable=False, index=True)
     commit_message: Mapped[str] = mapped_column(String, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)

@@ -180,6 +180,7 @@ export function PromptDetailPage() {
               <VersionRow
                 key={version.id}
                 version={version}
+                parentHash={prompt.versions?.find((item) => item.id === version.parent_id)?.version_hash}
                 isProduction={version.tag === "production"}
                 onPromote={(tag) => handlePromote(version.id, tag)}
                 onSelectForDiff={(selected) => {
@@ -248,12 +249,14 @@ export function PromptDetailPage() {
 
 function VersionRow({
   version,
+  parentHash,
   isProduction,
   onPromote,
   onSelectForDiff,
   isSelectedForDiff,
 }: {
   version: PromptVersion;
+  parentHash?: string;
   isProduction: boolean;
   onPromote: (tag: string) => void;
   onSelectForDiff: (selected: boolean) => void;
@@ -289,6 +292,9 @@ function VersionRow({
           <span className="font-mono text-sm font-semibold text-amber-500">
             {version.version_hash}
           </span>
+          {parentHash && (
+            <span className="font-mono text-xs text-muted-foreground">from {parentHash}</span>
+          )}
           {isProduction && (
             <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
               production

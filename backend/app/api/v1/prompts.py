@@ -98,6 +98,8 @@ async def promote_version(
         raise HTTPException(status_code=404, detail="Prompt not found")
     try:
         version = await prompt_service.promote_version(db, prompt_id, version_id, body.tag)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return PromptVersionResponse.model_validate(version)

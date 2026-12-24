@@ -8,6 +8,7 @@ import pytest
 
 from app.models.access import ApiToken, Webhook, WebhookDelivery
 from app.models.ab_test import ABTest
+from app.services import prompt_service
 from tests.factories import add_finished_run, add_run, seed
 
 
@@ -45,6 +46,12 @@ FOREIGN_REQUESTS = [
     ("GET", "/eval-runs/{run.id}/export/csv", None),
     ("GET", "/analytics/prompts/{prompt.id}/trends", None),
     ("GET", "/analytics/runs/{run.id}/compare/{other.id}", None),
+    ("POST", "/ab-tests", {"name": "x", "eval_run_a_id": "{run.id}", "eval_run_b_id": "{other.id}"}),
+    ("POST", "/ingest", {"prompt_id": "{prompt.id}", "inputs": {}, "output": "x"}),
+    ("POST", "/eval-runs", {
+        "name": "x", "prompt_id": "{prompt.id}", "prompt_version_id": "{version.id}",
+        "dataset_id": "{dataset.id}", "model_id": "{model.id}", "judge_model_id": "{judge.id}",
+    }),
     ("GET", "/ab-tests/{ab.id}", None),
     ("DELETE", "/ab-tests/{ab.id}", None),
     ("GET", "/webhooks/{hook.id}/deliveries", None),
@@ -59,7 +66,8 @@ async def test_another_users_resources_look_like_they_do_not_exist(
 ):
     s = await _everything(db, test_user)
     api.user = other_user
-    body = {k: v.format(**vars(s)) for k, v in body.items()} if body else None
+    if body:
+        body = {k: v.format(**vars(s)) if isinstance(v, str) else v for k, v in body.items()}
     response = await api.request(method, path.format(**vars(s)), json=body)
     assert response.status_code == 404
 
@@ -71,7 +79,37 @@ async def test_owner_can_fork(api, db, test_user):
         f"/prompts/{s.prompt.id}/fork", json={"version_id": str(s.version.id), "new_name": "copy"}
     )
     assert response.status_code == 200
-    assert response.json()["versions"][0]["content"] == "{{question}}"
+    copy = response.json()["versions"][0]
+    assert copy["content"] == "{{question}}"
+    assert copy["parent_id"] == str(s.version.id)
+
+
+async def test_versions_form_a_chain_and_ids_cover_their_history(api, db, test_user, monkeypatch):
+    s = await seed(db, test_user)
+    api.user = test_user
+    body = {"content": "same", "commit_message": "m"}
+    first = (await api.post(f"/prompts/{s.prompt.id}/versions", json=body)).json()
+    second = (await api.post(f"/prompts/{s.prompt.id}/versions", json=body)).json()
+    assert first["parent_id"] == str(s.version.id)
+    assert second["parent_id"] == first["id"]
+
+    monkeypatch.setattr(prompt_service.time, "time", lambda: 1.0)
+    base = prompt_service.generate_version_hash("c", "m", "s", [], "parent1")
+    assert base == prompt_service.generate_version_hash("c", "m", "s", [], "parent1")
+    for changed in [
+        ("x", "m", "s", [], "parent1"), ("c", "x", "s", [], "parent1"), ("c", "m", "x", [], "parent1"),
+        ("c", "m", "s", [{"role": "user", "content": "x"}], "parent1"), ("c", "m", "s", [], "parent2"),
+    ]:
+        assert prompt_service.generate_version_hash(*changed) != base
+
+
+async def test_ingest_refuses_another_users_judge(api, db, test_user, other_user):
+    mine, theirs = await seed(db, test_user), await seed(db, other_user)
+    api.user = test_user
+    response = await api.post("/ingest", json={
+        "prompt_id": str(mine.prompt.id), "inputs": {}, "output": "x", "judge_model_id": str(theirs.judge.id),
+    })
+    assert response.status_code == 404
 
 
 async def test_promotion_replaces_the_production_version(api, db, test_user):

@@ -10,6 +10,7 @@ from app.models.ab_test import ABTest
 from app.models.eval import EvalRun, EvalResult
 from app.models.user import User
 from app.core.comparison import compare_scores, matching_eligibility
+from app.core.errors import NotFound
 from app.core.dataset_snapshot import snapshot_status
 from app.services.metrics import effective_score
 
@@ -29,7 +30,7 @@ async def _owned_runs(db, eval_run_a_id, eval_run_b_id, owner_id):
     # Defense in depth also protects against stale/historical comparisons.
     by_id = {run.id: run for run in runs if run.created_by == owner_id}
     if eval_run_a_id not in by_id or eval_run_b_id not in by_id:
-        raise ValueError("One or both eval runs not found")
+        raise NotFound("One or both eval runs not found")
     run_a, run_b = by_id[eval_run_a_id], by_id[eval_run_b_id]
     if run_a.status != "completed" or run_b.status != "completed":
         raise ValueError("Both eval runs must be completed")

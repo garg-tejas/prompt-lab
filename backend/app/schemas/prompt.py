@@ -34,6 +34,7 @@ class PromptVersionCreate(BaseModel):
 class PromptVersionResponse(PromptVersionBase):
     id: UUID
     prompt_id: UUID
+    parent_id: Optional[UUID] = None
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
 

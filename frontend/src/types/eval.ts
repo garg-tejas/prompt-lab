@@ -55,6 +55,11 @@ export interface EvalRunResponse {
   completed_at: string | null;
 }
 
+export interface Verdict {
+  statement: string;
+  pass: boolean;
+}
+
 export interface MetricScoreResponse {
   id: string;
   metric_name: string;
@@ -62,6 +67,8 @@ export interface MetricScoreResponse {
   human_score: number | null;
   human_note: string | null;
   explanation: string | null;
+  /** Empty when the answer made no checkable claim; null when the judge failed. */
+  verdicts: Verdict[] | null;
   judge_model_id: string;
   created_at: string;
 }
@@ -74,6 +81,7 @@ export interface EvalResultResponse {
   input_tokens: number;
   output_tokens: number;
   estimated_cost: number;
+  judge_cost: number | null;
   created_at: string;
   scores: MetricScoreResponse[];
 }

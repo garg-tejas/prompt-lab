@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { EvalRunDetailResponse } from "@/types/eval";
+import type { EvalRunDetailResponse, MetricScoreResponse } from "@/types/eval";
 import { ArrowLeft, Loader2, Download } from "lucide-react";
 
 export function EvalDetailPage() {
@@ -27,7 +27,7 @@ export function EvalDetailPage() {
         if (!active) return;
         setRun(res.data);
         const status = res.data.status as string;
-        if (status === "pending" || status === "running") {
+        if (["pending", "running", "retrying"].includes(status)) {
           timer = window.setTimeout(tick, 2000);
         }
       } catch (err) {
@@ -73,7 +73,7 @@ export function EvalDetailPage() {
     );
   }
 
-  const isRunning = run.status === "running" || run.status === "pending";
+  const isRunning = ["pending", "running", "retrying"].includes(run.status);
 
   const handleExport = async (format: "json" | "csv") => {
     if (!id) return;
@@ -149,7 +149,7 @@ export function EvalDetailPage() {
 
       {run.results_summary?.anomaly && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-          <div className="font-medium text-amber-400">Regression against the previous run</div>
+          <div className="font-medium text-amber-400">Regression against earlier runs</div>
           <ul className="mt-2 space-y-1 font-mono text-xs text-amber-100/80">
             {run.results_summary.anomaly.drops.map((drop: { metric: string; previous: number; current: number; drop: number }) => (
               <li key={drop.metric}>
@@ -157,6 +157,17 @@ export function EvalDetailPage() {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {run.results_summary?.error && (
+        <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm">
+          <div className="font-medium text-red-500">
+            {run.status === "retrying" ? "Last attempt failed, retrying" : "Run failed"}
+          </div>
+          <p className="mt-1 break-words font-mono text-xs text-muted-foreground">
+            {run.results_summary.error}
+          </p>
         </div>
       )}
 
@@ -252,6 +263,9 @@ export function EvalDetailPage() {
                       </td>
                       <td className="py-3 pr-4 font-mono text-muted-foreground">
                         ${result.estimated_cost.toFixed(4)}
+                        {result.judge_cost != null && (
+                          <span className="block text-xs">judge ${result.judge_cost.toFixed(4)}</span>
+                        )}
                       </td>
                       <td className="py-3">
                         <div className="flex flex-wrap gap-1">
@@ -270,11 +284,14 @@ export function EvalDetailPage() {
                               }}
                             >
                               {score.metric_name}:{" "}
-                              {score.human_score ?? score.score ?? "—"}
+                              {score.human_score ??
+                                score.score ??
+                                (score.verdicts?.length === 0 ? "no claims" : "—")}
                               {score.human_score != null ? " human" : ""}
                             </button>
                           ))}
                         </div>
+                        <ClaimList score={result.scores.find((score) => score.id === reviewId)} />
                         {result.scores.some((score) => score.id === reviewId) && (
                           <form
                             className="mt-2 flex flex-wrap items-center gap-2"
@@ -343,10 +360,31 @@ export function EvalDetailPage() {
   );
 }
 
+function ClaimList({ score }: { score?: MetricScoreResponse }) {
+  if (!score) return null;
+  return (
+    <div className="mt-2 max-w-xl space-y-1 rounded border border-border p-2 text-xs">
+      <div className="font-medium capitalize">{score.metric_name.replace("_", " ")}</div>
+      {score.verdicts?.map((verdict, index) => (
+        <div key={index} className="flex gap-2">
+          <span
+            className={`w-8 shrink-0 font-mono ${verdict.pass ? "text-green-500" : "text-red-500"}`}
+          >
+            {verdict.pass ? "pass" : "fail"}
+          </span>
+          <span className="break-words">{verdict.statement || "Unnamed claim"}</span>
+        </div>
+      ))}
+      {score.explanation && <p className="text-muted-foreground">{score.explanation}</p>}
+    </div>
+  );
+}
+
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
     pending: "bg-muted text-muted-foreground",
     running: "bg-amber-500/10 text-amber-500",
+    retrying: "bg-amber-500/10 text-amber-500",
     completed: "bg-green-500/10 text-green-500",
     failed: "bg-red-500/10 text-red-500",
     cancelled: "bg-muted text-muted-foreground",

@@ -248,6 +248,7 @@ export function EvalWizardPage() {
               <Input
                 type="number"
                 min={1}
+                max={50}
                 value={concurrency}
                 onChange={(e) => setConcurrency(e.target.value)}
               />
@@ -256,6 +257,7 @@ export function EvalWizardPage() {
               <label className="text-sm font-medium">Sample Size (optional)</label>
               <Input
                 type="number"
+                min={1}
                 value={sampleSize}
                 onChange={(e) => setSampleSize(e.target.value)}
                 placeholder="Leave empty to run on full dataset"

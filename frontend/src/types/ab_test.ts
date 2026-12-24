@@ -5,6 +5,7 @@ export interface ABTestResponse {
   eval_run_b_id: string;
   dataset_id: string;
   status: string;
+  primary_metric: string | null;
   results_summary: {
     metrics: Record<string, {
       mean_diff: number | null;
@@ -12,6 +13,7 @@ export interface ABTestResponse {
       std_error: number | null;
       t_stat?: number | null;
       p_value?: number | null;
+      p_value_adjusted?: number;
       n: number;
       significant: boolean;
       winner: "a" | "b" | "tie";
@@ -28,6 +30,7 @@ export interface ABTestResponse {
     b_wins: number;
     total_samples: number;
     decision_note?: string;
+    primary_metric?: string | null;
     dataset_snapshot_status?: "matching" | "different" | "unknown";
     coverage?: {
       observed_a: number;

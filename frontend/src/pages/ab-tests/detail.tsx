@@ -93,7 +93,7 @@ export function ABTestDetailPage() {
           {overall && overall !== "tie" && (
             <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
               <Trophy className="h-4 w-4" />
-              {overall === "a" ? "Quality metrics favor A" : "Quality metrics favor B"}
+              {overall === "a" ? "A wins" : "B wins"}
             </span>
           )}
         </div>
@@ -109,7 +109,7 @@ export function ABTestDetailPage() {
               <p className="text-amber-500">Result-row coverage is incomplete or unverified. No overall preference is declared.</p>
             )}
             {coverage.metric_coverage && coverage.metric_coverage !== "complete" && (
-              <p className="text-amber-500">Metric coverage is {coverage.metric_coverage}. Absent conditional scores may be inapplicable or missing; no overall preference is declared.</p>
+              <p className="text-amber-500">Metric coverage is {coverage.metric_coverage}. Some scores are missing or their applicability was not recorded; see the table.</p>
             )}
           </div>
         )}
@@ -161,6 +161,7 @@ export function ABTestDetailPage() {
                     >
                       <td className="py-3 pr-4 font-medium capitalize">
                         {name.replace("_", " ")}
+                        {name === test.results_summary?.primary_metric && <span className="block text-xs text-primary">primary</span>}
                         {stats.direction && <span className="block text-xs text-muted-foreground">{stats.direction} is better</span>}
                       </td>
                       <td className="py-3 pr-4 font-mono">
@@ -179,6 +180,9 @@ export function ABTestDetailPage() {
                       </td>
                       <td className="py-3 pr-4 font-mono text-muted-foreground">
                         {typeof stats.p_value === "number" ? stats.p_value.toFixed(4) : "—"}
+                        {typeof stats.p_value_adjusted === "number" && (
+                          <span className="block text-xs">Holm {stats.p_value_adjusted.toFixed(4)}</span>
+                        )}
                       </td>
                       <td className="py-3 pr-4">
                         {stats.significant ? (

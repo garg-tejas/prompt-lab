@@ -20,7 +20,7 @@ export function useRegistry<T extends { status?: string }>(path: string, poll = 
         if (controller.signal.aborted) return;
         setRows(response.data);
         setError(false);
-        if (poll && response.data.some((row) => row.status === "running" || row.status === "pending")) {
+        if (poll && response.data.some((row) => ["pending", "running", "retrying"].includes(row.status ?? ""))) {
           timer = window.setTimeout(() => load(true), 3000);
         }
       } catch {

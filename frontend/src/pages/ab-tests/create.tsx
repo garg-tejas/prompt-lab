@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { isAxiosError } from "axios";
 import { api } from "@/lib/api";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ export function ABTestCreatePage() {
   const [selectedA, setSelectedA] = useState<EvalRunResponse | null>(null);
   const [selectedB, setSelectedB] = useState<EvalRunResponse | null>(null);
   const [name, setName] = useState("");
+  const [primaryMetric, setPrimaryMetric] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -30,11 +32,13 @@ export function ABTestCreatePage() {
         name: name || `${selectedA.name} vs ${selectedB.name}`,
         eval_run_a_id: selectedA.id,
         eval_run_b_id: selectedB.id,
+        primary_metric: primaryMetric || null,
       });
       navigate(`/ab-tests/${res.data.id}`);
     } catch (err) {
       console.error("Failed to create AB test", err);
-      notify("Failed to create A/B test");
+      const detail = isAxiosError(err) ? err.response?.data?.detail : null;
+      notify(typeof detail === "string" ? detail : "Failed to create A/B test");
     } finally {
       setSubmitting(false);
     }
@@ -131,6 +135,22 @@ export function ABTestCreatePage() {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g., v1.0 vs v1.1 faithfulness"
               />
+            </div>
+            <div className="mt-4 space-y-2">
+              <label className="text-sm font-medium" htmlFor="primary-metric">
+                Primary metric (decides the winner)
+              </label>
+              <select
+                id="primary-metric"
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+                value={primaryMetric}
+                onChange={(e) => setPrimaryMetric(e.target.value)}
+              >
+                <option value="">Automatic: answer correctness if references exist</option>
+                <option value="answer_correctness">Answer correctness</option>
+                <option value="faithfulness">Faithfulness</option>
+                <option value="answer_relevance">Answer relevance</option>
+              </select>
             </div>
           </CardContent>
         </Card>

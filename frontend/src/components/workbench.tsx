@@ -14,5 +14,5 @@ export function StatusLabel({ status }: { status: string }) {
   return <span className={`lab-status lab-status-${status}`}><span aria-hidden="true" />{status}</span>;
 }
 export function StatusFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return <label className="lab-filter"><span>Status</span><select value={value} onChange={(event) => onChange(event.target.value)}><option value="all">All statuses</option>{["completed", "running", "pending", "failed"].map((status) => <option key={status} value={status}>{status}</option>)}</select></label>;
+  return <label className="lab-filter"><span>Status</span><select value={value} onChange={(event) => onChange(event.target.value)}><option value="all">All statuses</option>{["completed", "running", "retrying", "pending", "failed", "cancelled"].map((status) => <option key={status} value={status}>{status}</option>)}</select></label>;
 }

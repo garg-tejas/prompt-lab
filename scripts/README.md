@@ -28,6 +28,10 @@ uv run --extra crag python ../scripts/download_crag.py
 | `context`         | Constructed from domain + question_type + static_or_dynamic |
 | `expected_answer` | CRAG `answer`                                               |
 
+> The `Quivr/CRAG` mirror has no retrieved passages, so `context` is only a description of the
+> question. Use this set for answer correctness and answer relevance; faithfulness, context
+> precision and context recall need a dataset with real passages.
+
 ### About CRAG
 
 > **CRAG: Comprehensive RAG Benchmark** by Meta AI

@@ -5,9 +5,10 @@ import urllib.request
 
 
 class PromptLab:
-    def __init__(self, api_url: str, api_token: str):
+    def __init__(self, api_url: str, api_token: str, timeout: float = 10.0):
         self.api_url = api_url.rstrip("/")
         self.api_token = api_token
+        self.timeout = timeout
 
     def ingest(
         self,
@@ -37,5 +38,5 @@ class PromptLab:
             },
             method="POST",
         )
-        with urllib.request.urlopen(request) as response:
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
             return json.loads(response.read().decode())

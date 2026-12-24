@@ -67,7 +67,5 @@ htmlcov/
 #skills
 skills/
 
-*.md
-!README.md
-
-*.csv
+# Output of scripts/download_crag.py
+crag_eval_dataset.csv

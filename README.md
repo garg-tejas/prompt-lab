@@ -4,7 +4,7 @@
 
 **Find out whether a prompt change made things better, and be able to show why.**
 
-PromptLab versions prompts like code, scores their answers claim by claim with an LLM judge, and compares two versions with a paired statistical test. The evaluation pipeline is a distributed job that keeps its results through worker crashes, duplicate deliveries and provider outages.
+Version control and evaluation for prompts: git-style prompt history, claim-level LLM-as-judge scoring, and paired statistical comparison of runs, wired into CI and live traffic. The evaluation pipeline is a distributed job that keeps its results through worker crashes, duplicate deliveries and provider outages.
 
 FastAPI · async SQLAlchemy · PostgreSQL · Celery + Redis · React 18 + TypeScript · Clerk
 
@@ -19,22 +19,26 @@ FastAPI · async SQLAlchemy · PostgreSQL · Celery + Redis · React 18 + TypeSc
 
 | Area | Implementation |
 | --- | --- |
-| Prompt registry | Immutable versions with short IDs and commit messages, `dev` / `staging` / `production` tags, unified diffs across system prompt, messages and body, forks, `{{variable}}` extraction |
-| Evaluation | Five judge metrics (faithfulness, answer relevance, context precision, context recall, answer correctness) plus latency, tokens, and separate target and judge cost |
-| Comparison | Paired test per metric on shared dataset rows, 95% confidence intervals, a primary metric with guardrails, and an account of every excluded row |
+| Prompt registry | Immutable versions with short hashes, commit messages and a link to their parent version, `dev` / `staging` / `production` tags (one production version per prompt, enforced by the database), unified diffs across system prompt, message list and body, forks, `{{variable}}` extraction |
+| Evaluation | Five judge metrics (faithfulness, answer relevance, context precision, context recall, answer correctness) plus latency, tokens and cost from per-model pricing, with target and judge cost kept apart |
+| Comparison | Paired t-test per metric on shared dataset rows, 95% confidence intervals, direction-aware winners, a primary metric with guardrails, coverage accounting for every excluded row |
 | Human review | Per-score overrides; summaries and comparisons use the human score when present |
-| Regression alerts | A completed run is compared with up to five earlier runs on the same rows and judge; a mean that falls by `anomaly_drop` (default 0.1) raises an `eval.anomaly` webhook |
-| Integrations | Ingest API with a small Python client for live traces, GitHub Action, HMAC-signed webhooks with a delivery log, SVG score badges |
+| Regression detection | A completed run is checked against earlier matching runs (same rows, model and judge; up to five) and flagged as an anomaly (`eval.anomaly` webhook) when a metric mean drops by a configurable threshold (`anomaly_drop`), 0.1 by default |
+| Integrations | Ingest API and Python SDK for live traces, GitHub Action as an eval gate, HMAC-signed webhooks with a delivery log, SVG score badges |
 
 ## How evaluation works
 
-**Verdicts, not scores.** The judge returns `{statement, pass}` items under a strict JSON schema, and the score is the passed fraction. Faithfulness splits the answer into claims, context recall splits the reference into facts, and context precision must return exactly one verdict per retrieved chunk. A malformed or ambiguous reply is retried and then recorded as a judge error; it is never guessed into a score.
+**Verdicts, not scores.** The judge returns atomic verdicts under a strict JSON schema (`statement`, `pass`); the score is computed in code as the passed fraction. Faithfulness splits the answer into claims, context recall splits the reference into facts, context precision issues one verdict per retrieved chunk, and a reply with the wrong count is rejected. Models that do not support structured output fall back to a plain request, and the parser extracts the JSON object from the reply. A malformed or ambiguous reply is retried and then recorded as a judge error; it is never guessed into a score.
 
 **"I don't know" is not an error.** An answer that makes no checkable claim is stored as its own outcome, so cautious prompts are not mistaken for judge failures.
 
-**Judge input is treated as data.** Question, context, answer and reference sit inside tags, and anything resembling one of those tags in the content is escaped. The judge is told to ignore instructions found inside them.
+**Judge input is data.** Question, context, chunks, answer and reference are fenced in tags that cannot be closed by the content, because anything resembling a fence tag is escaped. A system prompt tells the judge to ignore instructions found inside them.
 
-**Every run records what it measured.** A run stores the eligible row IDs per metric, a SHA-256 fingerprint of the exact input rows, and a hash of the judge's instructions. Runs with different inputs, judges or instructions cannot be compared. Samples are drawn from a fixed seed, so two sampled runs score the same rows.
+**Applicability is recorded, not inferred.** Context recall and answer correctness only apply to rows with a reference answer. Each run stores the exact eligible row IDs per metric, a SHA-256 fingerprint over canonical JSON of the sampled rows (IDs, questions, contexts, references, extras), and a hash of the judge's instructions. An A/B test refuses runs whose recorded inputs, judges or instructions differ, and no winner is declared for older runs without a fingerprint. Conditional metrics count as fully covered only when the two eligibility manifests agree.
+
+**Resumable pipeline.** Rows are processed in bounded concurrent batches (1 to 50 rows) with exponential-backoff judge retries. Results commit per batch; a retried task skips rows that already have results and folds their stored scores into the summary. Sampling is seeded by the dataset, sample size and an optional seed, so a resumed run evaluates the same rows, and so does every other run with the same settings. Cancellation is checked before each row and before each batch is saved.
+
+**Run outcome is explicit.** A run where every row fails ends `failed` with the first error in its summary, and so does a run below its minimum row coverage; per-row failures are logged. Webhook delivery happens after the run state is committed, so a receiver error never changes a run's result.
 
 ## How a winner is decided
 
@@ -45,13 +49,17 @@ FastAPI · async SQLAlchemy · PostgreSQL · Celery + Redis · React 18 + TypeSc
 
 Context precision and recall are reported but never vote. They grade the dataset's context, which both prompts share, so they cannot tell two prompts apart.
 
-The t-test lives in `app/core/stats.py` with no SciPy at runtime: a regularised incomplete beta function (Lentz continued fraction) gives the p-value, and bisection gives the critical value. The tests compare both with SciPy. When every difference is identical the t statistic is undefined, so an exact sign test takes over; it needs at least six pairs before it will claim anything.
+### Statistics
+
+The t-test is implemented in `app/core/stats.py` without SciPy: the regularised incomplete beta function (Lentz continued fraction) gives the two-sided p-value, and the 95% critical value is found by bisection on the Student-t survival function. The tests check both against SciPy. Single-pair inputs get no confidence interval and no significance claim. Zero-variance differences, where the t statistic is undefined, go to an exact sign test that needs at least six pairs to reach significance.
+
+`app/core/comparison.py` keeps raw A−B deltas and orients winners per metric: latency, cost and token counts are lower-is-better, quality metrics higher-is-better, unknown metrics never get a winner.
 
 ## Built to survive failure
 
 | What goes wrong | What happens |
 | --- | --- |
-| A worker is killed mid-run | Its lease expires, another worker takes over and evaluates only the missing rows |
+| A worker is killed mid-run | Late acknowledgement and `reject_on_worker_lost` redeliver the task; once the dead worker's lease expires, the run resumes where it stopped and evaluates only the missing rows |
 | The queue delivers a job twice | The second worker cannot take the lease; a unique constraint on (run, row) is the backstop |
 | A stalled worker wakes up after losing its lease | Every write re-checks the lease under a row lock, so its results are discarded |
 | A run outlives Celery's time limit | It checkpoints between batches and requeues itself |
@@ -62,11 +70,14 @@ The t-test lives in `app/core/stats.py` with no SciPy at runtime: a regularised 
 
 ## Security
 
-- Every resource belongs to one user, and another user's ID is treated as if it did not exist. A test sends 21 requests across the API as a second user to check this.
-- Provider keys and webhook secrets are Fernet-encrypted at rest with a key derived from `SECRET_KEY`. Production start-up fails on a default or short key.
-- `pl_…` API tokens are shown once and stored as SHA-256 hashes.
-- Webhook and model URLs must resolve to public addresses outside development. Set `ALLOW_PRIVATE_MODEL_HOSTS=true` to use a local model server.
-- CSV exports neutralise spreadsheet formulas.
+- Every resource a request references (prompt, version, dataset, model, judge model, eval runs in an A/B test) must belong to the caller; foreign IDs return 404. A test sends 24 requests across the API as a second user to check this.
+- Provider API keys and webhook secrets are Fernet-encrypted at rest with a key derived from `SECRET_KEY`. Production start-up fails on a default or short key.
+- `pl_…` API tokens are shown once and stored as SHA-256 hashes with a prefix for display.
+- Webhooks: HMAC-SHA256 signature header, SSRF guard (http/https only, every resolved address must be public), three delivery attempts per event, with status, attempt count and last error recorded per delivery.
+- The same SSRF guard covers model endpoints. Both apply outside development; set `ALLOW_PRIVATE_MODEL_HOSTS=true` to use a local model server.
+- CSV export neutralises spreadsheet formula injection.
+- Uploads are validated by extension and schema; synthetic generation is bounded and runs only against the caller's own models.
+- Outbound LLM calls use per-call clients with explicit timeouts and are closed after use.
 
 ## Architecture
 
@@ -78,6 +89,11 @@ React (Clerk) ──► FastAPI /api/v1 ──► PostgreSQL ◄── leases, r
                         Celery beat        └─► webhooks
                    (recovers stale runs)
 ```
+
+- Celery workers run with late acknowledgement and `reject_on_worker_lost`. Each worker process reuses one event loop for the async engine.
+- Alembic migrations (9 revisions) own the schema; timestamps are timezone-aware. CI checks that the migrations match the models.
+- The frontend lazy-loads every page route; Recharts only ships with the trends page.
+- `/health` reports database and Redis status and returns 503 when either is down.
 
 ## Integrations
 
@@ -96,7 +112,11 @@ lab.ingest(
 
 Omit `output` and pass `model_id` to have PromptLab run the prompt. Traces are judged asynchronously on a Celery queue.
 
-The client is a single dependency-free file, `sdk/promptlab.py`; copy it into your project.
+The SDK has no dependencies:
+
+```bash
+pip install "git+https://github.com/garg-tejas/prompt-lab#subdirectory=sdk"
+```
 
 CI gate (`.github/actions/promptlab-eval`): creates a run, waits for it, and fails the job when the metric mean is below `min_score` or fewer than `min_coverage` of the eligible rows were scored. The result is written to the job summary.
 
@@ -119,9 +139,11 @@ Badge: `GET /api/v1/badges/{prompt_id}.svg?metric=answer_correctness`
 
 ## Tests
 
-185 backend tests: 178 run anywhere on in-memory SQLite, and 7 use real PostgreSQL, Redis and Celery worker processes. CI runs all of them on every push, along with `ruff`, `eslint`, `tsc`, a production frontend build, and a job that starts the full Docker Compose stack and checks its health.
+191 backend tests: 183 run anywhere on in-memory SQLite, and 8 use real PostgreSQL, Redis and Celery worker processes. CI runs all of them on every push, along with `ruff`, `eslint`, `tsc`, a production frontend build, and a job that starts the full Docker Compose stack and checks its health.
 
-The integration tests cover what mocks cannot: killing workers mid-run, duplicate deliveries, ten workers racing for one run, concurrent promotions and first logins, and a migration that must clean up old duplicates before adding constraints.
+The suite covers the statistics (incomplete beta, t-critical, paired stats), A/B comparison coverage rules, dataset fingerprints, eligibility manifests, ownership checks, CSV and SSRF guards, secret-key validation, Celery task registration, and the full eval pipeline with a stubbed LLM (completion, all-rows-failed, retries, checkpoints, webhook failure isolation).
+
+The integration tests cover what mocks cannot: killing workers mid-run, duplicate deliveries, ten claims racing for one run, concurrent commits, promotions and first logins, and a migration that must clean up old duplicates before adding constraints.
 
 ```bash
 cd backend && uv run ruff check app tests && uv run pytest -q
@@ -174,13 +196,14 @@ uv run celery -A app.tasks.celery_app worker --beat --loglevel=info   # second t
 
 ```
 backend/app/
-  api/v1/      routes
+  api/v1/      routes (prompts, datasets, models, eval_runs, ab_tests, analytics, ingest, access, badges)
   core/        statistics, comparison, templating, fingerprints, encryption, URL guard
-  services/    evaluation pipeline, judge parsing, A/B computation, webhooks, ingest
+  services/    eval pipeline, judge parsing, A/B computation, webhooks, ingest, prompt versioning
   tasks/       Celery app, tasks and the stale-run sweep
+backend/alembic/   migrations
 backend/tests/     unit and API tests; integration/ needs PostgreSQL and Redis
-frontend/src/      pages, components, types
-sdk/promptlab.py   ingest client
+frontend/src/      pages, components, stores, types
+sdk/               ingest client
 .github/           CI workflow and the eval-gate action
 ```
 

@@ -115,7 +115,7 @@ Omit `output` and pass `model_id` to have PromptLab run the prompt. Traces are j
 The SDK has no dependencies:
 
 ```bash
-pip install "git+https://github.com/garg-tejas/prompt-lab#subdirectory=sdk"
+uv pip install "git+https://github.com/garg-tejas/prompt-lab#subdirectory=sdk"
 ```
 
 CI gate (`.github/actions/promptlab-eval`): creates a run, waits for it, and fails the job when the metric mean is below `min_score` or fewer than `min_coverage` of the eligible rows were scored. The result is written to the job summary.

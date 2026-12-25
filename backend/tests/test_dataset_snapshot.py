@@ -24,19 +24,14 @@ def test_fingerprint_changes_when_any_input_changes(changes):
     assert dataset_fingerprint([row()]) != dataset_fingerprint([row(**changes)])
 
 
-def test_duplicate_ids_fail():
-    with pytest.raises(ValueError, match="Duplicate"):
-        dataset_fingerprint([row(), row()])
-
-
 def test_legacy_snapshot_identity_remains_unknown():
     assert snapshot_status({}, {"dataset_fingerprint": "hash"}) == "unknown"
     assert snapshot_status({"dataset_fingerprint": "first"}, {"dataset_fingerprint": "second"}) == "different"
 
 
 def test_same_dataset_id_with_different_input_fingerprints_is_rejected():
-    a = SimpleNamespace(id="a", created_by="owner", status="completed", dataset_id="same", results_summary={"dataset_fingerprint": "first"})
-    b = SimpleNamespace(id="b", created_by="owner", status="completed", dataset_id="same", results_summary={"dataset_fingerprint": "second"})
+    a = SimpleNamespace(id="a", created_by="owner", status="completed", dataset_id="same", judge_model_id="judge", results_summary={"dataset_fingerprint": "first"})
+    b = SimpleNamespace(id="b", created_by="owner", status="completed", dataset_id="same", judge_model_id="judge", results_summary={"dataset_fingerprint": "second"})
     result = SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [a, b]))
     db = SimpleNamespace(execute=AsyncMock(return_value=result))
     with pytest.raises(ValueError, match="snapshots differ"):

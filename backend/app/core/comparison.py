@@ -100,7 +100,6 @@ def compare_scores(scores_a: dict, scores_b: dict, expected_a=None, expected_b=N
             stats["winner"] = "tie"
         stats.update({
             "direction": direction,
-            "available_a": len(valid_a), "available_b": len(valid_b),
             "excluded_row_ids": sorted(eligible - set(paired)),
             "coverage_status": ("complete" if set(paired) == eligible else "incomplete") if eligibility_known else "unknown",
             "expected_eligible": len(eligible) if eligibility_known else None,
@@ -112,7 +111,6 @@ def compare_scores(scores_a: dict, scores_b: dict, expected_a=None, expected_b=N
     coverage = {
         "observed_a": len(rows_a), "observed_b": len(rows_b),
         "expected_a": expected_a, "expected_b": expected_b,
-        "paired_rows": len(common), "union_rows": len(union),
         "only_a_row_ids": sorted(rows_a - rows_b),
         "only_b_row_ids": sorted(rows_b - rows_a),
         "missing_results_a": max(0, expected_a - len(rows_a)) if expected_a is not None else None,
@@ -135,7 +133,6 @@ def compare_scores(scores_a: dict, scores_b: dict, expected_a=None, expected_b=N
     summary = {
         "metrics": metrics, "coverage": coverage,
         "overall_winner": overall,
-        "overall_method": "primary_metric_with_holm_guardrails",
         "primary_metric": primary,
         "decision_note": reason,
         "a_wins": sum(metric["winner"] == "a" for metric in metrics.values()),

@@ -16,11 +16,18 @@ from app.api.deps import get_current_user
 from app.models.user import User
 from app.services import eval_service
 from app.services.metrics import summary_value
-from app.models.eval import EvalResult, MetricScore
+from app.models.eval import EvalResult, EvalRun, MetricScore
 from app.schemas.eval import EvalRunCreate, EvalRunResponse, EvalRunDetailResponse
 from app.tasks.eval_tasks import execute_eval_run
 
 router = APIRouter(prefix="/eval-runs", tags=["eval-runs"])
+
+
+async def _owned_run(db: AsyncSession, eval_run_id: UUID, user: User) -> EvalRun:
+    run = await eval_service.get_eval_run(db, eval_run_id)
+    if not run or run.created_by != user.id:
+        raise HTTPException(status_code=404, detail="Eval run not found")
+    return run
 
 
 @router.post("", response_model=EvalRunResponse)
@@ -43,9 +50,7 @@ async def cancel_eval_run(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    run = await eval_service.get_eval_run(db, eval_run_id)
-    if not run or run.created_by != user.id:
-        raise HTTPException(status_code=404, detail="Eval run not found")
+    run = await _owned_run(db, eval_run_id, user)
     run = await eval_service.cancel_eval_run(db, run)
     return EvalRunResponse.model_validate(run)
 
@@ -62,9 +67,6 @@ async def review_score(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    score = await db.get(MetricScore, score_id)
-    if not score:
-        raise HTTPException(status_code=404, detail="Score not found")
     loaded = await db.execute(
         select(MetricScore)
         .options(selectinload(MetricScore.eval_result).selectinload(EvalResult.eval_run))
@@ -123,9 +125,7 @@ async def get_eval_run(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    run = await eval_service.get_eval_run(db, eval_run_id)
-    if not run or run.created_by != user.id:
-        raise HTTPException(status_code=404, detail="Eval run not found")
+    run = await _owned_run(db, eval_run_id, user)
     return EvalRunDetailResponse.model_validate(run)
 
 
@@ -135,9 +135,7 @@ async def export_json(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    run = await eval_service.get_eval_run(db, eval_run_id)
-    if not run or run.created_by != user.id:
-        raise HTTPException(status_code=404, detail="Eval run not found")
+    run = await _owned_run(db, eval_run_id, user)
 
     data = {
         "run": {
@@ -185,9 +183,7 @@ async def export_csv(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    run = await eval_service.get_eval_run(db, eval_run_id)
-    if not run or run.created_by != user.id:
-        raise HTTPException(status_code=404, detail="Eval run not found")
+    run = await _owned_run(db, eval_run_id, user)
 
     output = io.StringIO()
     writer = csv.writer(output)

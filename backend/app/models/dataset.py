@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, List
+from typing import List
 from app.core.time import utcnow
 
 from sqlalchemy import String, Text, DateTime, ForeignKey, JSON
@@ -8,9 +8,6 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
-
-if TYPE_CHECKING:
-    from app.models.user import User
 
 
 class Dataset(Base):
@@ -23,7 +20,6 @@ class Dataset(Base):
     owner_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
-    owner: Mapped["User"] = relationship("User")
     rows: Mapped[List["DatasetRow"]] = relationship(
         "DatasetRow", back_populates="dataset", cascade="all, delete-orphan"
     )

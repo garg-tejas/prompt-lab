@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.api.deps import get_current_user
+from app.models.prompt import Prompt
 from app.models.user import User
 from app.services import prompt_service
 from app.schemas.prompt import (
@@ -22,6 +23,13 @@ from app.schemas.prompt import (
 )
 
 router = APIRouter(prefix="/prompts", tags=["prompts"])
+
+
+async def _owned_prompt(db: AsyncSession, prompt_id: UUID, user: User) -> Prompt:
+    prompt = await prompt_service.get_prompt(db, prompt_id)
+    if not prompt or prompt.owner_id != user.id:
+        raise HTTPException(status_code=404, detail="Prompt not found")
+    return prompt
 
 
 @router.post("", response_model=PromptDetailResponse)
@@ -49,9 +57,7 @@ async def get_prompt(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    prompt = await prompt_service.get_prompt(db, prompt_id)
-    if not prompt or prompt.owner_id != user.id:
-        raise HTTPException(status_code=404, detail="Prompt not found")
+    prompt = await _owned_prompt(db, prompt_id, user)
     return _build_prompt_detail(prompt)
 
 
@@ -62,9 +68,7 @@ async def update_prompt(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    prompt = await prompt_service.get_prompt(db, prompt_id)
-    if not prompt or prompt.owner_id != user.id:
-        raise HTTPException(status_code=404, detail="Prompt not found")
+    prompt = await _owned_prompt(db, prompt_id, user)
     prompt = await prompt_service.update_prompt(db, prompt, data)
     return _build_prompt_detail(prompt)
 
@@ -76,9 +80,7 @@ async def create_version(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    prompt = await prompt_service.get_prompt(db, prompt_id)
-    if not prompt or prompt.owner_id != user.id:
-        raise HTTPException(status_code=404, detail="Prompt not found")
+    await _owned_prompt(db, prompt_id, user)
     version = await prompt_service.create_version(
         db, prompt_id, data.content, data.commit_message, user, data.system_content, data.messages
     )
@@ -93,9 +95,7 @@ async def promote_version(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    prompt = await prompt_service.get_prompt(db, prompt_id)
-    if not prompt or prompt.owner_id != user.id:
-        raise HTTPException(status_code=404, detail="Prompt not found")
+    await _owned_prompt(db, prompt_id, user)
     try:
         version = await prompt_service.promote_version(db, prompt_id, version_id, body.tag)
     except LookupError as e:
@@ -113,9 +113,7 @@ async def diff_versions(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    prompt = await prompt_service.get_prompt(db, prompt_id)
-    if not prompt or prompt.owner_id != user.id:
-        raise HTTPException(status_code=404, detail="Prompt not found")
+    prompt = await _owned_prompt(db, prompt_id, user)
 
     version_a = next((v for v in prompt.versions if str(v.id) == str(version_id)), None)
     version_b = next((v for v in prompt.versions if str(v.id) == str(other_version_id)), None)
@@ -145,7 +143,7 @@ async def fork_prompt(
 
 
 def _build_prompt_list(prompt) -> PromptListResponse:
-    versions = sorted(prompt.versions, key=lambda v: v.created_at, reverse=True)
+    versions = prompt.versions  # Newest first, by the relationship's order_by.
     latest = versions[0] if versions else None
     production = next((v for v in versions if v.tag == "production"), None)
     return PromptListResponse(
@@ -164,8 +162,7 @@ def _build_prompt_list(prompt) -> PromptListResponse:
 
 def _build_prompt_detail(prompt) -> PromptDetailResponse:
     base = _build_prompt_list(prompt)
-    versions = sorted(prompt.versions, key=lambda v: v.created_at, reverse=True)
     return PromptDetailResponse(
         **base.model_dump(),
-        versions=[PromptVersionResponse.model_validate(v) for v in versions],
+        versions=[PromptVersionResponse.model_validate(v) for v in prompt.versions],
     )

@@ -32,12 +32,7 @@ async def create_dataset(db: AsyncSession, data, owner: User) -> Dataset:
 
     await db.commit()
     # Re-fetch with rows loaded to avoid lazy-load error in async context
-    result = await db.execute(
-        select(Dataset)
-        .options(selectinload(Dataset.rows))
-        .where(Dataset.id == dataset.id)
-    )
-    return result.scalar_one()
+    return await get_dataset(db, dataset.id)
 
 
 async def get_dataset(db: AsyncSession, dataset_id: UUID) -> Optional[Dataset]:

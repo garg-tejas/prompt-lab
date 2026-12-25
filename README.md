@@ -139,7 +139,7 @@ Badge: `GET /api/v1/badges/{prompt_id}.svg?metric=answer_correctness`
 
 ## Tests
 
-201 backend tests: 193 run anywhere on in-memory SQLite, and 8 use real PostgreSQL, Redis and Celery worker processes. CI runs all of them on every push, along with `ruff`, `eslint`, `tsc`, a production frontend build, and a job that starts the full Docker Compose stack and checks its health.
+195 backend tests: 187 run anywhere on in-memory SQLite, and 8 use real PostgreSQL, Redis and Celery worker processes. CI runs all of them on every push, along with `ruff`, `eslint`, `tsc`, a production frontend build, and a job that starts the full Docker Compose stack and checks its health.
 
 The suite covers the statistics (incomplete beta, t-critical, paired stats), A/B comparison coverage rules, dataset fingerprints, eligibility manifests, ownership checks, CSV and SSRF guards, secret-key validation, Celery task registration, and the full eval pipeline with a stubbed LLM (completion, all-rows-failed, retries, checkpoints, webhook failure isolation).
 

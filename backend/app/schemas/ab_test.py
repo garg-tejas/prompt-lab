@@ -29,4 +29,3 @@ class ABTestResponse(BaseModel):
 
 class ABTestDetailResponse(ABTestResponse):
     per_sample_breakdown: Optional[list] = None
-    model_config = ConfigDict(from_attributes=True)

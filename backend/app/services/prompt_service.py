@@ -17,11 +17,7 @@ from app.models.user import User
 
 
 def _message_text(messages: list | None) -> str:
-    parts = []
-    for turn in messages or []:
-        if isinstance(turn, dict):
-            parts.append(str(turn.get("content") or ""))
-    return "\n".join(parts)
+    return "\n".join(str(turn.get("content") or "") for turn in messages or [])
 
 
 def generate_version_hash(
@@ -67,6 +63,7 @@ async def create_prompt(db: AsyncSession, data, owner: User) -> Prompt:
         name=data.name,
         description=data.description,
         owner_id=owner.id,
+        tags=await get_or_create_tags(db, data.tags),
     )
     db.add(prompt)
     await db.flush()
@@ -93,25 +90,9 @@ async def create_prompt(db: AsyncSession, data, owner: User) -> Prompt:
     )
     db.add(version)
 
-    if data.tags:
-        tags = await get_or_create_tags(db, data.tags)
-        # Eager-load tags before mutating to avoid lazy-load in async context
-        result = await db.execute(
-            select(Prompt)
-            .options(selectinload(Prompt.tags))
-            .where(Prompt.id == prompt.id)
-        )
-        prompt = result.scalar_one()
-        prompt.tags.extend(tags)
-
     await db.commit()
     # Re-fetch with relationships loaded to avoid lazy-load errors in async context
-    result = await db.execute(
-        select(Prompt)
-        .options(selectinload(Prompt.tags), selectinload(Prompt.versions))
-        .where(Prompt.id == prompt.id)
-    )
-    return result.scalar_one()
+    return await get_prompt(db, prompt.id)
 
 
 async def get_prompt(db: AsyncSession, prompt_id: UUID) -> Optional[Prompt]:
@@ -146,12 +127,7 @@ async def update_prompt(
     prompt.updated_at = utcnow()
     await db.commit()
     # Re-fetch with relationships loaded to avoid lazy-load errors in async context
-    result = await db.execute(
-        select(Prompt)
-        .options(selectinload(Prompt.tags), selectinload(Prompt.versions))
-        .where(Prompt.id == prompt.id)
-    )
-    return result.scalar_one()
+    return await get_prompt(db, prompt.id)
 
 
 async def create_version(
@@ -164,7 +140,8 @@ async def create_version(
     messages: list | None = None,
 ) -> PromptVersion:
     # Lock the prompt so concurrent commits form a chain instead of sharing a parent.
-    await db.execute(select(Prompt.id).where(Prompt.id == prompt_id).with_for_update())
+    locked = await db.execute(select(Prompt).where(Prompt.id == prompt_id).with_for_update())
+    prompt = locked.scalar_one()
     latest = await db.execute(
         select(PromptVersion)
         .where(PromptVersion.prompt_id == prompt_id)
@@ -187,16 +164,9 @@ async def create_version(
         created_by=user.id,
     )
     db.add(version)
+    prompt.updated_at = utcnow()
     await db.commit()
     await db.refresh(version)
-
-    # Update prompt timestamp
-    result = await db.execute(select(Prompt).where(Prompt.id == prompt_id))
-    prompt = result.scalar_one_or_none()
-    if prompt:
-        prompt.updated_at = utcnow()
-        await db.commit()
-
     return version
 
 
@@ -287,9 +257,4 @@ async def fork_prompt(
     db.add(new_version)
     await db.commit()
     # Re-fetch with relationships loaded to avoid lazy-load errors in async context
-    result = await db.execute(
-        select(Prompt)
-        .options(selectinload(Prompt.tags), selectinload(Prompt.versions))
-        .where(Prompt.id == new_prompt.id)
-    )
-    return result.scalar_one()
+    return await get_prompt(db, new_prompt.id)

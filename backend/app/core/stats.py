@@ -55,8 +55,6 @@ def regularized_incomplete_beta(a: float, b: float, x: float) -> float:
 
 
 def student_t_two_tailed_p(t_stat: float, df: int) -> float:
-    if df <= 0:
-        return 1.0
     x = df / (df + t_stat * t_stat)
     p = regularized_incomplete_beta(df / 2.0, 0.5, x)
     return max(0.0, min(1.0, p))
@@ -64,8 +62,6 @@ def student_t_two_tailed_p(t_stat: float, df: int) -> float:
 
 def t_critical_95(df: int) -> float:
     """Two-sided 95% critical value via bisection on the t survival function."""
-    if df <= 0:
-        return 1.96
     lo, hi = 0.0, 30.0
     for _ in range(60):
         mid = (lo + hi) / 2.0

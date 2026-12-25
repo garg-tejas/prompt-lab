@@ -15,13 +15,7 @@ from app.schemas.eval import DatasetCreate, DatasetResponse, DatasetDetailRespon
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 
 
-@router.post("", response_model=DatasetResponse)
-async def create_dataset(
-    data: DatasetCreate,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    dataset = await dataset_service.create_dataset(db, data, user)
+def _dataset_response(dataset: Dataset) -> DatasetResponse:
     return DatasetResponse(
         id=dataset.id,
         name=dataset.name,
@@ -31,6 +25,16 @@ async def create_dataset(
         created_at=dataset.created_at,
         row_count=len(dataset.rows),
     )
+
+
+@router.post("", response_model=DatasetResponse)
+async def create_dataset(
+    data: DatasetCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    dataset = await dataset_service.create_dataset(db, data, user)
+    return _dataset_response(dataset)
 
 
 @router.post("/upload", response_model=DatasetResponse)
@@ -42,37 +46,15 @@ async def upload_dataset(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    try:
-        rows = await file_parser.parse_upload_file(file)
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"File parsing error: {e}")
-
-    try:
-        data = DatasetCreate(
-            name=name,
-            description=description or None,
-            domain_tag=domain_tag or None,
-            rows=[DatasetRowBase(**r) for r in rows],
-        )
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Data validation error: {e}")
-
-    try:
-        dataset = await dataset_service.create_dataset(db, data, user)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Database error: {e}")
-
-    return DatasetResponse(
-        id=dataset.id,
-        name=dataset.name,
-        description=dataset.description,
-        domain_tag=dataset.domain_tag,
-        owner_id=dataset.owner_id,
-        created_at=dataset.created_at,
-        row_count=len(dataset.rows),
+    rows = await file_parser.parse_upload_file(file)
+    data = DatasetCreate(
+        name=name,
+        description=description or None,
+        domain_tag=domain_tag or None,
+        rows=[DatasetRowBase(**r) for r in rows],
     )
+    dataset = await dataset_service.create_dataset(db, data, user)
+    return _dataset_response(dataset)
 
 
 @router.post("/synthetic", response_model=DatasetResponse)
@@ -100,15 +82,7 @@ async def generate_synthetic(
         rows=[DatasetRowBase(**r) for r in rows],
     )
     dataset = await dataset_service.create_dataset(db, data, user)
-    return DatasetResponse(
-        id=dataset.id,
-        name=dataset.name,
-        description=dataset.description,
-        domain_tag=dataset.domain_tag,
-        owner_id=dataset.owner_id,
-        created_at=dataset.created_at,
-        row_count=len(dataset.rows),
-    )
+    return _dataset_response(dataset)
 
 
 @router.get("", response_model=List[DatasetResponse])
@@ -117,18 +91,7 @@ async def list_datasets(
     user: User = Depends(get_current_user),
 ):
     datasets = await dataset_service.list_datasets(db, user)
-    return [
-        DatasetResponse(
-            id=d.id,
-            name=d.name,
-            description=d.description,
-            domain_tag=d.domain_tag,
-            owner_id=d.owner_id,
-            created_at=d.created_at,
-            row_count=len(d.rows),
-        )
-        for d in datasets
-    ]
+    return [_dataset_response(d) for d in datasets]
 
 
 @router.get("/{dataset_id}", response_model=DatasetDetailResponse)

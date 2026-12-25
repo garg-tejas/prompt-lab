@@ -9,11 +9,7 @@ NO_CLAIMS = "no_claims"
 
 
 def split_context_chunks(context: str) -> List[str]:
-    parts = [part.strip() for part in (context or "").split("\n\n") if part.strip()]
-    if parts:
-        return parts
-    text = (context or "").strip()
-    return [text] if text else []
+    return [part.strip() for part in (context or "").split("\n\n") if part.strip()]
 
 
 def score_from_verdicts(verdicts: List[bool]) -> float | None:
@@ -60,9 +56,7 @@ def parse_verdict_payload(
         raise ValueError("Judge response was not an object")
 
     items = data.get("verdicts")
-    if not isinstance(items, list):
-        raise ValueError("Judge response had no verdicts")
-    if not items and not allow_empty:
+    if not isinstance(items, list) or not (items or allow_empty):
         raise ValueError("Judge response had no verdicts")
     if expected_count is not None and len(items) != expected_count:
         raise ValueError(f"Judge returned {len(items)} verdicts, expected {expected_count}")

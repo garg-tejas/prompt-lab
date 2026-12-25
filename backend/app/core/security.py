@@ -1,5 +1,3 @@
-import time
-
 from fastapi import HTTPException, status
 from jwt import InvalidTokenError, PyJWKClient
 from jwt import decode as jwt_decode
@@ -9,14 +7,12 @@ from app.config import get_settings
 settings = get_settings()
 
 _jwks_client: PyJWKClient | None = None
-_jwks_loaded_at: float = 0.0
 _JWKS_TTL_SECONDS = 3600
 
 
 def _jwks() -> PyJWKClient:
-    global _jwks_client, _jwks_loaded_at
-    now = time.time()
-    if _jwks_client is None or now - _jwks_loaded_at > _JWKS_TTL_SECONDS:
+    global _jwks_client
+    if _jwks_client is None:
         if not settings.clerk_jwt_issuer:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -24,10 +20,8 @@ def _jwks() -> PyJWKClient:
             )
         _jwks_client = PyJWKClient(
             f"{settings.clerk_jwt_issuer}/.well-known/jwks.json",
-            cache_keys=True,
             lifespan=_JWKS_TTL_SECONDS,
         )
-        _jwks_loaded_at = now
     return _jwks_client
 
 

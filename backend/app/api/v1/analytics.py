@@ -85,8 +85,8 @@ async def compare_runs(
     for metric in sorted(all_metrics):
         ma = metrics_a.get(metric, {})
         mb = metrics_b.get(metric, {})
-        mean_a = ma.get("mean") if isinstance(ma, dict) else ma
-        mean_b = mb.get("mean") if isinstance(mb, dict) else mb
+        mean_a = ma.get("mean")
+        mean_b = mb.get("mean")
 
         comparison[metric] = {
             "a": round(mean_a, 4) if mean_a is not None else None,

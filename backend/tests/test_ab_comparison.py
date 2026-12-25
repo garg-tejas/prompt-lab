@@ -74,7 +74,8 @@ def fake_result(runs):
 
 
 def run(owner, **kwargs):
-    return SimpleNamespace(id=uuid4(), created_by=owner, status="completed", dataset_id="same", **kwargs)
+    fields = {"judge_model_id": "judge", "results_summary": None, **kwargs}
+    return SimpleNamespace(id=uuid4(), created_by=owner, status="completed", dataset_id="same", **fields)
 
 
 def test_create_rejects_foreign_run_before_writing():
@@ -106,7 +107,7 @@ def test_owned_runs_preserve_requested_a_b_order():
 def test_compute_rejects_legacy_foreign_comparison_before_reading_results():
     owner = uuid4()
     a, b = run(owner), run(uuid4())
-    ab = SimpleNamespace(eval_run_a_id=a.id, eval_run_b_id=b.id, created_by=owner)
+    ab = SimpleNamespace(eval_run_a_id=a.id, eval_run_b_id=b.id, created_by=owner, primary_metric=None)
     db = SimpleNamespace(
         execute=AsyncMock(side_effect=[SimpleNamespace(scalar_one_or_none=lambda: ab), fake_result([a, b])]),
         commit=AsyncMock(), rollback=AsyncMock(),
@@ -131,13 +132,13 @@ def test_rejects_incompatible_runs(change, message):
 def test_compute_uses_human_overrides_and_records_missing_results():
     owner = uuid4()
     a, b = run(owner, results_summary={"total_samples": 7}), run(owner, results_summary={"total_samples": 7})
-    ab = SimpleNamespace(eval_run_a_id=a.id, eval_run_b_id=b.id, created_by=owner)
+    ab = SimpleNamespace(eval_run_a_id=a.id, eval_run_b_id=b.id, created_by=owner, primary_metric=None)
 
     def recorded(row_id, score, human):
         return SimpleNamespace(
             dataset_row_id=row_id,
             scores=[SimpleNamespace(metric_name="faithfulness", score=score, human_score=human)],
-            latency_ms=10, estimated_cost=0.1, input_tokens=10, output_tokens=20,
+            latency_ms=10, estimated_cost=0.1, judge_cost=None, input_tokens=10, output_tokens=20,
         )
 
     db = SimpleNamespace(

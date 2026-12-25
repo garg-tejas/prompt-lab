@@ -5,7 +5,6 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 
-# Dataset Schemas
 class DatasetRowBase(BaseModel):
     question: str
     context: str
@@ -40,10 +39,8 @@ class DatasetResponse(DatasetBase):
 
 class DatasetDetailResponse(DatasetResponse):
     rows: List[DatasetRowResponse]
-    model_config = ConfigDict(from_attributes=True)
 
 
-# ModelEndpoint Schemas
 class ModelEndpointBase(BaseModel):
     name: str
     model_name: str
@@ -66,7 +63,6 @@ class ModelEndpointResponse(ModelEndpointBase):
     model_config = ConfigDict(from_attributes=True)
 
 
-# EvalRun Schemas
 class EvalConfig(BaseModel):
     sample_size: Optional[int] = Field(default=None, ge=1)
     sample_seed: int = 0
@@ -100,17 +96,6 @@ class EvalRunResponse(EvalRunBase):
     model_config = ConfigDict(from_attributes=True)
 
 
-class EvalRunListResponse(BaseModel):
-    id: UUID
-    name: str
-    status: str
-    created_at: datetime
-    prompt_name: str
-    model_name: str
-    model_config = ConfigDict(from_attributes=True)
-
-
-# EvalResult / Metric Schemas
 class MetricScoreResponse(BaseModel):
     id: UUID
     metric_name: str
@@ -140,4 +125,3 @@ class EvalResultResponse(BaseModel):
 
 class EvalRunDetailResponse(EvalRunResponse):
     results: List[EvalResultResponse]
-    model_config = ConfigDict(from_attributes=True)

@@ -1,3 +1,4 @@
+import logging
 from typing import Optional
 from uuid import UUID
 
@@ -11,6 +12,8 @@ from app.models.model import ModelEndpoint
 from app.models.prompt import Prompt, PromptVersion
 from app.models.user import User
 from app.services.eval_service import build_messages, call_llm, judge_metric, metrics_for_row
+
+logger = logging.getLogger(__name__)
 
 
 async def resolve_version(
@@ -50,11 +53,7 @@ async def ingest_trace(
         judge = await db.get(ModelEndpoint, judge_model_id)
         if not judge or judge.created_by != owner.id:
             raise NotFound("Judge model not found")
-    variables = {
-        "question": inputs.get("question", ""),
-        "context": inputs.get("context", ""),
-        "expected_answer": inputs.get("expected_answer", "") or "",
-    }
+    variables = dict.fromkeys(("question", "context", "expected_answer"), "")
     for key, value in inputs.items():
         variables[str(key)] = "" if value is None else str(value)
 
@@ -71,7 +70,6 @@ async def ingest_trace(
         response, _ = await call_llm(model, build_messages(prompt_version, variables))
         produced = response.choices[0].message.content or ""
 
-    scores = None
     status = "pending" if score else "stored"
     trace = Trace(
         owner_id=owner.id,
@@ -80,7 +78,6 @@ async def ingest_trace(
         inputs=inputs,
         output=produced,
         source="ingest",
-        scores=scores,
         status=status,
     )
     db.add(trace)
@@ -96,7 +93,6 @@ async def score_trace(trace_id: str, judge_model_id: str | None) -> None:
         trace = await db.get(Trace, UUID(trace_id))
         if not trace or trace.status != "pending":
             return
-        judge = None
         if judge_model_id:
             judge = await db.get(ModelEndpoint, UUID(judge_model_id))
         else:
@@ -125,5 +121,6 @@ async def score_trace(trace_id: str, judge_model_id: str | None) -> None:
             judged = any(item["verdicts"] is not None for item in judgments.values())
             trace.status = "scored" if judged else "failed"
         except Exception:
+            logger.exception("scoring failed for trace %s", trace_id)
             trace.status = "failed"
         await db.commit()

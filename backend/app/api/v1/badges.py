@@ -1,3 +1,4 @@
+from html import escape
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -12,18 +13,9 @@ from app.models.prompt import Prompt
 router = APIRouter(prefix="/badges", tags=["badges"])
 
 
-def _esc(text: str) -> str:
-    return (
-        text.replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace('"', "&quot;")
-    )
-
-
 def _svg(label: str, value: str, ok: bool) -> str:
-    label = _esc(label)
-    value = _esc(value)
+    label = escape(label)
+    value = escape(value)
     color = "#c4841d" if ok else "#8a8478"
     label_w = max(62, 7 * len(label) + 16)
     value_w = max(42, 7 * len(value) + 16)

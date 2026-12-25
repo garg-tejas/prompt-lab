@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.model import ModelEndpoint
 from app.models.user import User
 from app.core.url_guard import check_model_url
-from app.services.file_parser import clean_text
+from app.services.file_parser import RESERVED, clean_rows
 from app.services.model_service import get_model_endpoint
 
 
@@ -74,17 +74,10 @@ async def generate_qa_pairs(
     if not isinstance(data, list):
         raise ValueError("Expected JSON array from model")
 
-    rows = []
-    for item in data:
-        if not isinstance(item, dict):
-            continue
-        question, excerpt = clean_text(item.get("question")), clean_text(item.get("context"))
-        if question and excerpt:
-            rows.append({
-                "question": question,
-                "context": excerpt,
-                "expected_answer": clean_text(item.get("expected_answer")) or None,
-            })
+    # Keys the prompt never asked for are dropped instead of becoming extra columns.
+    rows = clean_rows(
+        {key: item.get(key) for key in RESERVED} for item in data if isinstance(item, dict)
+    )
     if not rows:
         raise ValueError("Model returned no usable question-answer pairs")
 

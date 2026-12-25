@@ -38,8 +38,6 @@ app.include_router(api_router)
 
 @app.get("/health", tags=["health"])
 async def health_check():
-    database = False
-    cache = False
     try:
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))

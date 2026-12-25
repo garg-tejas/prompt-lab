@@ -5,23 +5,10 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 
-class PromptTagBase(BaseModel):
+class PromptTagResponse(BaseModel):
     name: str
-
-
-class PromptTagResponse(PromptTagBase):
     id: UUID
     model_config = ConfigDict(from_attributes=True)
-
-
-class PromptVersionBase(BaseModel):
-    version_hash: str
-    commit_message: str
-    content: str
-    system_content: Optional[str] = None
-    messages: Optional[List[dict]] = None
-    variables: List[str]
-    tag: Optional[str] = None
 
 
 class PromptVersionCreate(BaseModel):
@@ -31,7 +18,14 @@ class PromptVersionCreate(BaseModel):
     messages: List[dict] = []
 
 
-class PromptVersionResponse(PromptVersionBase):
+class PromptVersionResponse(BaseModel):
+    version_hash: str
+    commit_message: str
+    content: str
+    system_content: Optional[str] = None
+    messages: Optional[List[dict]] = None
+    variables: List[str]
+    tag: Optional[str] = None
     id: UUID
     prompt_id: UUID
     parent_id: Optional[UUID] = None
@@ -72,7 +66,6 @@ class PromptListResponse(PromptBase):
 
 class PromptDetailResponse(PromptListResponse):
     versions: List[PromptVersionResponse]
-    model_config = ConfigDict(from_attributes=True)
 
 
 class DiffResponse(BaseModel):

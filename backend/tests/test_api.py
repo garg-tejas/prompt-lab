@@ -82,6 +82,7 @@ async def test_owner_can_fork(api, db, test_user):
         f"/prompts/{s.prompt.id}/fork", json={"version_id": str(s.version.id), "new_name": "copy"}
     )
     assert response.status_code == 200
+    assert response.json()["name"] == "copy"
     copy = response.json()["versions"][0]
     assert copy["content"] == "{{question}}"
     assert copy["parent_id"] == str(s.version.id)

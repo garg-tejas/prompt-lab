@@ -15,8 +15,6 @@ from app.core.dataset_snapshot import snapshot_status
 from app.services.metrics import effective_score
 
 
-
-
 async def _owned_runs(db, eval_run_a_id, eval_run_b_id, owner_id):
     if eval_run_a_id == eval_run_b_id:
         raise ValueError("Choose two distinct eval runs")
@@ -37,14 +35,14 @@ async def _owned_runs(db, eval_run_a_id, eval_run_b_id, owner_id):
 
     if run_a.dataset_id != run_b.dataset_id:
         raise ValueError("Eval runs must use the same dataset")
-    if getattr(run_a, "judge_model_id", None) != getattr(run_b, "judge_model_id", None):
+    if run_a.judge_model_id != run_b.judge_model_id:
         raise ValueError("Eval runs must be scored by the same judge model")
     protocols = {
-        (getattr(run, "results_summary", None) or {}).get("judge_protocol") for run in (run_a, run_b)
+        (run.results_summary or {}).get("judge_protocol") for run in (run_a, run_b)
     } - {None}
     if len(protocols) > 1:
         raise ValueError("Judge instructions changed between these runs; re-run one of them")
-    if snapshot_status(getattr(run_a, "results_summary", None) or {}, getattr(run_b, "results_summary", None) or {}) == "different":
+    if snapshot_status(run_a.results_summary or {}, run_b.results_summary or {}) == "different":
         raise ValueError("Evaluation input snapshots differ; compare runs on identical dataset contents and samples")
     return run_a, run_b
 
@@ -83,51 +81,37 @@ async def compute_ab_test(db: AsyncSession, ab_test_id: UUID) -> ABTest:
         run_a, run_b = await _owned_runs(
             db, ab.eval_run_a_id, ab.eval_run_b_id, ab.created_by
         )
-        # Load results with scores
-        res_a = await db.execute(
-            select(EvalResult)
-            .options(selectinload(EvalResult.scores))
-            .where(EvalResult.eval_run_id == ab.eval_run_a_id)
-            .order_by(EvalResult.dataset_row_id)
-        )
-        results_a = list(res_a.scalars().all())
 
-        res_b = await db.execute(
-            select(EvalResult)
-            .options(selectinload(EvalResult.scores))
-            .where(EvalResult.eval_run_id == ab.eval_run_b_id)
-            .order_by(EvalResult.dataset_row_id)
-        )
-        results_b = list(res_b.scalars().all())
-
-        def recorded_scores(results):
-            rows = {}
-            for result in results:
-                row_id = str(result.dataset_row_id)
-                if row_id in rows:
-                    raise ValueError("Duplicate results for a dataset row; comparison is ambiguous")
-                rows[row_id] = {
-                    score.metric_name: effective_score(score.score, score.human_score)
-                    for score in result.scores
-                }
-                rows[row_id].update({
+        async def recorded_scores(run_id):
+            loaded = await db.execute(
+                select(EvalResult)
+                .options(selectinload(EvalResult.scores))
+                .where(EvalResult.eval_run_id == run_id)
+            )
+            return {
+                str(result.dataset_row_id): {
+                    **{
+                        score.metric_name: effective_score(score.score, score.human_score)
+                        for score in result.scores
+                    },
                     "latency_ms": result.latency_ms,
                     "estimated_cost": result.estimated_cost,
-                    "judge_cost": getattr(result, "judge_cost", None),
+                    "judge_cost": result.judge_cost,
                     "input_tokens": result.input_tokens,
                     "output_tokens": result.output_tokens,
-                })
-            return rows
+                }
+                for result in loaded.scalars().all()
+            }
 
         def expected_count(run):
             count = (run.results_summary or {}).get("total_samples")
             return count if isinstance(count, int) and not isinstance(count, bool) and count >= 0 else None
 
         summary, per_sample = compare_scores(
-            recorded_scores(results_a), recorded_scores(results_b),
+            await recorded_scores(run_a.id), await recorded_scores(run_b.id),
             expected_count(run_a), expected_count(run_b),
             eligible_rows=matching_eligibility(run_a.results_summary or {}, run_b.results_summary or {}),
-            primary_metric=getattr(ab, "primary_metric", None),
+            primary_metric=ab.primary_metric,
         )
         summary["dataset_snapshot_status"] = snapshot_status(run_a.results_summary or {}, run_b.results_summary or {})
         if summary["dataset_snapshot_status"] != "matching":

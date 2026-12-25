@@ -1,7 +1,5 @@
 from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db
 from app.api.deps import get_current_user
 from app.models.user import User
 
@@ -9,10 +7,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.get("/me")
-async def get_me(
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
+async def get_me(user: User = Depends(get_current_user)):
     return {
         "id": str(user.id),
         "clerk_id": user.clerk_id,

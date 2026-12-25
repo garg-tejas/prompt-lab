@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, List
+from typing import List
 from app.core.time import utcnow
 
 from sqlalchemy import String, Text, DateTime, ForeignKey, Index, Table, Column, JSON, text
@@ -8,9 +8,6 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
-
-if TYPE_CHECKING:
-    from app.models.user import User
 
 prompt_tag_association = Table(
     "prompt_tag_associations",
@@ -42,7 +39,6 @@ class Prompt(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
-    owner: Mapped["User"] = relationship("User")
     tags: Mapped[List[PromptTag]] = relationship(
         PromptTag, secondary=prompt_tag_association, back_populates="prompts"
     )
@@ -83,4 +79,3 @@ class PromptVersion(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     prompt: Mapped[Prompt] = relationship(Prompt, back_populates="versions")
-    creator: Mapped["User"] = relationship("User")

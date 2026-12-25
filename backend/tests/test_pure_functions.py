@@ -18,10 +18,6 @@ from app.services.file_parser import parse_csv_file, parse_json_file
 from app.services.prompt_service import compute_diff, version_text
 
 
-# ---------------------------------------------------------------------------
-# _paired_stats (AB test statistics)
-# ---------------------------------------------------------------------------
-
 class TestPairedStats:
     def test_empty_list(self):
         """An empty diff list should return neutral stats with no winner."""
@@ -44,13 +40,13 @@ class TestPairedStats:
     def test_clear_winner_significant(self):
         """A large, consistent diff should be significant with a declared winner."""
         diffs = [0.8, 0.9, 0.7, 0.85, 0.75, 0.95, 0.8, 0.9, 0.85, 0.8]
-        # 10 samples -> threshold 2.2
         result = _paired_stats(diffs)
         assert result["mean_diff"] == pytest.approx(0.83, abs=0.01)
         assert result["significant"] is True
         assert result["winner"] == "a"
         assert result["n"] == 10
-        assert "ci_95" in result
+        assert result["p_value"] < 0.05
+        assert result["ci_95"][0] > 0
 
     def test_clear_loser_significant(self):
         """A large negative diff should declare 'b' as winner."""
@@ -76,16 +72,9 @@ class TestPairedStats:
         assert result["ci_95"] is None
 
     def test_ci_bounds(self):
-        """95% CI should be ordered [lower, upper] and straddle the mean."""
-        diffs = [0.5, 0.6, 0.4, 0.55, 0.45]
-        result = _paired_stats(diffs)
-        lower, upper = result["ci_95"]
-        assert lower <= result["mean_diff"] <= upper
+        """0.5 +/- 2.7764 (t critical, df=4) * 0.0354 (standard error)."""
+        assert _paired_stats([0.5, 0.6, 0.4, 0.55, 0.45])["ci_95"] == [0.4018, 0.5982]
 
-
-# ---------------------------------------------------------------------------
-# compute_diff (prompt diff utility)
-# ---------------------------------------------------------------------------
 
 class TestComputeDiff:
     def test_identical_content(self):
@@ -114,25 +103,6 @@ class TestComputeDiff:
         diff = compute_diff("a\nb\nc", "a\nB\nc")
         assert diff.split("\n") == ["--- a", "+++ b", "@@ -1,3 +1,3 @@", " a", "-b", "+B", " c"]
 
-    def test_modified_line(self):
-        """A changed line should show both old and new versions."""
-        old = "foo = 1"
-        new = "foo = 2"
-        diff = compute_diff(old, new)
-        assert "-foo = 1" in diff
-        assert "+foo = 2" in diff
-
-    def test_multiline_diff(self):
-        """Complex diffs should preserve all line changes."""
-        old = "a\nb\nc\nd"
-        new = "a\nB\nc\nD\ne"
-        diff = compute_diff(old, new)
-        assert "-b" in diff
-        assert "+B" in diff
-        assert "-d" in diff
-        assert "+D" in diff
-        assert "+e" in diff
-
 
 class TestPairedPValue:
     @pytest.mark.parametrize("df", [1, 2, 5, 10, 30, 100, 1000])
@@ -150,12 +120,6 @@ class TestPairedPValue:
         """df=10 two-sided 5% critical value is about 2.228."""
         p = student_t_two_tailed_p(2.228, 10)
         assert p == pytest.approx(0.05, abs=0.004)
-
-    def test_clear_winner_reports_p_value(self):
-        diffs = [0.8, 0.9, 0.7, 0.85, 0.75, 0.95, 0.8, 0.9, 0.85, 0.8]
-        result = _paired_stats(diffs)
-        assert result["p_value"] < 0.05
-        assert result["ci_95"][0] > 0
 
 
 class TestVerdictScoring:

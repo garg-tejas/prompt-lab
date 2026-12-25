@@ -163,8 +163,6 @@ def build_messages(prompt_version: PromptVersion, variables: dict) -> List[dict]
             }
         )
     for turn in prompt_version.messages or []:
-        if not isinstance(turn, dict):
-            continue
         role = turn.get("role") or "user"
         content = turn.get("content") or ""
         messages.append({"role": role, "content": fill_template(str(content), variables)})
@@ -506,27 +504,15 @@ async def _run_claimed(eval_run_id: UUID, token: UUID, final_attempt: bool) -> N
         config = eval_run.config or {}
 
         try:
-            pv_result = await db.execute(
-                select(PromptVersion).where(PromptVersion.id == eval_run.prompt_version_id)
-            )
-            prompt_version = pv_result.scalar_one()
-
+            prompt_version = await db.get_one(PromptVersion, eval_run.prompt_version_id)
+            target_model = await db.get_one(ModelEndpoint, eval_run.model_id)
+            judge_model = await db.get_one(ModelEndpoint, eval_run.judge_model_id)
             ds_result = await db.execute(
                 select(Dataset)
                 .options(selectinload(Dataset.rows))
                 .where(Dataset.id == eval_run.dataset_id)
             )
             dataset = ds_result.scalar_one()
-
-            model_result = await db.execute(
-                select(ModelEndpoint).where(ModelEndpoint.id == eval_run.model_id)
-            )
-            target_model = model_result.scalar_one()
-
-            judge_result = await db.execute(
-                select(ModelEndpoint).where(ModelEndpoint.id == eval_run.judge_model_id)
-            )
-            judge_model = judge_result.scalar_one()
 
             done_result = await db.execute(
                 select(EvalResult.dataset_row_id).where(EvalResult.eval_run_id == eval_run.id)
@@ -543,11 +529,7 @@ async def _run_claimed(eval_run_id: UUID, token: UUID, final_attempt: bool) -> N
             missing = missing_variables(
                 extract_variables(
                     prompt_version.system_content,
-                    *[
-                        str(turn.get("content") or "")
-                        for turn in prompt_version.messages or []
-                        if isinstance(turn, dict)
-                    ],
+                    *[str(turn.get("content") or "") for turn in prompt_version.messages or []],
                     prompt_version.content,
                 ),
                 columns,
@@ -789,7 +771,7 @@ async def create_eval_run(db: AsyncSession, data, owner) -> EvalRun:
         dataset_id=data.dataset_id,
         model_id=data.model_id,
         judge_model_id=data.judge_model_id,
-        config=data.config.model_dump() if hasattr(data.config, "model_dump") else dict(data.config),
+        config=data.config.model_dump(),
         created_by=owner.id,
     )
     db.add(eval_run)

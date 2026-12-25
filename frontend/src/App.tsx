@@ -25,30 +25,22 @@ const TrendsPage = lazy(() => import("@/pages/analytics/trends").then((m) => ({ 
 const RunComparisonPage = lazy(() => import("@/pages/analytics/compare").then((m) => ({ default: m.RunComparisonPage })));
 const ConnectPage = lazy(() => import("@/pages/connect").then((m) => ({ default: m.ConnectPage })));
 
+function FullPageLoading() {
+  return (
+    <div className="flex h-screen w-screen items-center justify-center bg-background">
+      <div className="font-mono text-sm text-muted-foreground animate-pulse">Loading PromptLab...</div>
+    </div>
+  );
+}
+
 function App() {
   const { isLoaded } = useAuth();
   useApiAuth();
 
-  if (!isLoaded) {
-    return (
-      <div className="flex h-screen w-screen items-center justify-center bg-background">
-        <div className="font-mono text-sm text-muted-foreground animate-pulse">
-          Loading PromptLab...
-        </div>
-      </div>
-    );
-  }
+  if (!isLoaded) return <FullPageLoading />;
 
   return (
-    <Suspense
-      fallback={
-        <div className="flex h-screen w-screen items-center justify-center bg-background">
-          <div className="font-mono text-sm text-muted-foreground animate-pulse">
-            Loading...
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<FullPageLoading />}>
       <NoticeHost />
       <Routes>
         <Route path="/sign-in/*" element={<SignInPage />} />

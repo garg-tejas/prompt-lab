@@ -1,15 +1,14 @@
 import { useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { api } from "@/lib/api";
-import { Button } from "@/components/ui/button";
+import { BackButton } from "@/components/workbench";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Dataset } from "@/types/eval";
-import { ArrowLeft, Database } from "lucide-react";
+import { Database } from "lucide-react";
 
 export function DatasetDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -58,17 +57,7 @@ export function DatasetDetailPage() {
 
   return (
     <div className="container py-8 space-y-6">
-      <div className="flex items-center gap-4">
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1"
-          onClick={() => navigate("/datasets")}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Button>
-      </div>
+      <BackButton to="/datasets" />
 
       <div className="space-y-1">
         <div className="flex items-center gap-3">

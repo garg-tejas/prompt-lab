@@ -5,7 +5,7 @@ export const api = axios.create({
 });
 
 // Mutable ref to hold the latest getToken function from Clerk.
-// Updated synchronously on every render so the interceptor always has access.
+// Set by useApiAuth when the sign-in state changes.
 let _getToken: (() => Promise<string | null>) | null = null;
 
 export function setClerkTokenGetter(fn: (() => Promise<string | null>) | null) {

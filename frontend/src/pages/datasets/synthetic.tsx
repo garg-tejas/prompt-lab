@@ -3,10 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
+import { BackButton } from "@/components/workbench";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 
 export function DatasetSyntheticPage() {
   const navigate = useNavigate();
@@ -37,17 +38,7 @@ export function DatasetSyntheticPage() {
 
   return (
     <div className="container py-8 max-w-2xl mx-auto">
-      <div className="flex items-center gap-4 mb-8">
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1"
-          onClick={() => navigate("/datasets")}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Button>
-      </div>
+      <BackButton to="/datasets" className="mb-8" />
 
       <h1 className="text-3xl font-bold tracking-tight mb-2">Synthetic Dataset</h1>
       <p className="text-muted-foreground mb-8">

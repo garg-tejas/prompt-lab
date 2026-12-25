@@ -3,9 +3,10 @@ import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
+import { BackButton } from "@/components/workbench";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowLeft, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 
 export function ModelCreatePage() {
   const navigate = useNavigate();
@@ -46,17 +47,7 @@ export function ModelCreatePage() {
 
   return (
     <div className="container py-8 max-w-2xl mx-auto">
-      <div className="flex items-center gap-4 mb-8">
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1"
-          onClick={() => navigate("/models")}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Button>
-      </div>
+      <BackButton to="/models" className="mb-8" />
 
       <h1 className="text-3xl font-bold tracking-tight mb-2">Add Model</h1>
       <p className="text-muted-foreground mb-8">

@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
-import { AlertCircle, Search } from "lucide-react";
+import { Link } from "react-router-dom";
+import { AlertCircle, ArrowLeft, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+export function BackButton({ to, className }: { to: string; className?: string }) {
+  return <Button asChild variant="outline" size="sm" className={cn("gap-1", className)}><Link to={to}><ArrowLeft className="h-4 w-4" />Back</Link></Button>;
+}
 export function PageHeading({ index, title, description, action }: { index: string; title: string; description: string; action?: ReactNode }) {
   return <header className="lab-page-heading"><div><p className="lab-eyebrow">{index}</p><h1>{title}</h1><p className="lab-description">{description}</p></div>{action}</header>;
 }

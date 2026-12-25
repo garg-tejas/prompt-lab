@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { api } from "@/lib/api";
-import { Button } from "@/components/ui/button";
+import { BackButton } from "@/components/workbench";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowLeft, TrendingUp } from "lucide-react";
+import { TrendingUp } from "lucide-react";
 import {
   LineChart,
   Line,
@@ -34,7 +34,6 @@ const METRICS = [
 
 export function TrendsPage() {
   const { promptId } = useParams<{ promptId: string }>();
-  const navigate = useNavigate();
   const [metric, setMetric] = useState("faithfulness");
   const [data, setData] = useState<TrendPoint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,17 +62,7 @@ export function TrendsPage() {
 
   return (
     <div className="container py-8 space-y-6">
-      <div className="flex items-center gap-4">
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1"
-          onClick={() => navigate("/")}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Button>
-      </div>
+      <BackButton to="/" />
 
       <div className="space-y-1">
         <div className="flex items-center gap-3">

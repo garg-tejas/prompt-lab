@@ -1,14 +1,14 @@
 import { useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { BackButton } from "@/components/workbench";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ABTestDetailResponse } from "@/types/ab_test";
-import { ArrowLeft, RefreshCw, Trophy, AlertTriangle } from "lucide-react";
+import { RefreshCw, Trophy, AlertTriangle } from "lucide-react";
 
 export function ABTestDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const [test, setTest] = useState<ABTestDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -65,15 +65,7 @@ export function ABTestDetailPage() {
   return (
     <div className="container py-8 space-y-6">
       <div className="flex items-center gap-4">
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1"
-          onClick={() => navigate("/ab-tests")}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Button>
+        <BackButton to="/ab-tests" />
         {isRunning && (
           <Button
             variant="outline"
@@ -130,7 +122,6 @@ export function ABTestDetailPage() {
         </div>
       </div>
 
-      {/* Head-to-Head Table */}
       {Object.keys(metrics).length > 0 && (
         <Card className="border-border">
           <CardHeader className="pb-2">
@@ -216,7 +207,6 @@ export function ABTestDetailPage() {
         </Card>
       )}
 
-      {/* Per-Sample Breakdown */}
       {test.per_sample_breakdown && test.per_sample_breakdown.length > 0 && (
         <Card className="border-border">
           <CardHeader className="pb-2">
@@ -278,7 +268,7 @@ export function ABTestDetailPage() {
 
       {isRunning && (
         <div className="text-sm text-muted-foreground font-mono animate-pulse">
-          Computing comparison... refresh to see updates.
+          Computing comparison. This page updates on its own.
         </div>
       )}
     </div>

@@ -1,15 +1,15 @@
 import { useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
+import { BackButton } from "@/components/workbench";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DiffViewer } from "@/components/diff-viewer";
 import type { Prompt, PromptVersion } from "@/types";
 import {
-  ArrowLeft,
   GitBranch,
   GitCommit,
   Tag,
@@ -21,7 +21,6 @@ import {
 
 export function PromptDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [loading, setLoading] = useState(true);
   const [showNewVersion, setShowNewVersion] = useState(false);
@@ -66,10 +65,6 @@ export function PromptDetailPage() {
 
   const handleDiff = async () => {
     if (!id || !diffVersions.a || !diffVersions.b) return;
-    if (diffVersions.a === diffVersions.b) {
-      setDiffResult("No diff: versions are identical");
-      return;
-    }
     setDiffLoading(true);
     try {
       const res = await api.get(
@@ -102,17 +97,7 @@ export function PromptDetailPage() {
 
   return (
     <div className="container py-8 space-y-6">
-      <div className="flex items-center gap-4">
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1"
-          onClick={() => navigate("/")}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Button>
-      </div>
+      <BackButton to="/" />
 
       <div className="space-y-1">
         <div className="flex items-center gap-3">

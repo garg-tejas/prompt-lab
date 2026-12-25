@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
+import { BackButton } from "@/components/workbench";
+import { RunPicker } from "@/components/run-picker";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowLeft, GitCompare } from "lucide-react";
+import { GitCompare } from "lucide-react";
 import type { EvalRunResponse } from "@/types/eval";
 
 interface ComparisonResult {
@@ -14,7 +15,6 @@ interface ComparisonResult {
 }
 
 export function RunComparisonPage() {
-  const navigate = useNavigate();
   const [runs, setRuns] = useState<EvalRunResponse[]>([]);
   const [selectedA, setSelectedA] = useState<EvalRunResponse | null>(null);
   const [selectedB, setSelectedB] = useState<EvalRunResponse | null>(null);
@@ -43,17 +43,7 @@ export function RunComparisonPage() {
 
   return (
     <div className="container py-8 max-w-3xl mx-auto">
-      <div className="flex items-center gap-4 mb-8">
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1"
-          onClick={() => navigate("/runs")}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Button>
-      </div>
+      <BackButton to="/runs" className="mb-8" />
 
       <h1 className="text-3xl font-bold tracking-tight mb-2">Compare Runs</h1>
       <p className="text-muted-foreground mb-8">
@@ -66,23 +56,7 @@ export function RunComparisonPage() {
             <CardTitle className="text-base">Run A</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 max-h-64 overflow-y-auto">
-            {runs.map((run) => (
-              <button
-                key={run.id}
-                onClick={() => { setSelectedA(run); setComparison(null); }}
-                disabled={selectedB?.id === run.id}
-                className={`w-full text-left rounded-lg border p-3 transition-colors disabled:opacity-40 ${
-                  selectedA?.id === run.id
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:bg-secondary/30"
-                }`}
-              >
-                <div className="font-medium text-sm">{run.name}</div>
-                <div className="text-xs text-muted-foreground font-mono">
-                  {new Date(run.created_at).toLocaleDateString()}
-                </div>
-              </button>
-            ))}
+            <RunPicker runs={runs} selected={selectedA} taken={selectedB} onSelect={(run) => { setSelectedA(run); setComparison(null); }} />
           </CardContent>
         </Card>
 
@@ -91,23 +65,7 @@ export function RunComparisonPage() {
             <CardTitle className="text-base">Run B</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 max-h-64 overflow-y-auto">
-            {runs.map((run) => (
-              <button
-                key={run.id}
-                onClick={() => { setSelectedB(run); setComparison(null); }}
-                disabled={selectedA?.id === run.id}
-                className={`w-full text-left rounded-lg border p-3 transition-colors disabled:opacity-40 ${
-                  selectedB?.id === run.id
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:bg-secondary/30"
-                }`}
-              >
-                <div className="font-medium text-sm">{run.name}</div>
-                <div className="text-xs text-muted-foreground font-mono">
-                  {new Date(run.created_at).toLocaleDateString()}
-                </div>
-              </button>
-            ))}
+            <RunPicker runs={runs} selected={selectedB} taken={selectedA} onSelect={(run) => { setSelectedB(run); setComparison(null); }} />
           </CardContent>
         </Card>
       </div>

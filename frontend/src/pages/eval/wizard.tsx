@@ -3,11 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
+import { BackButton } from "@/components/workbench";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Prompt, PromptVersion } from "@/types";
 import type { Dataset, ModelEndpoint } from "@/types/eval";
-import { ArrowLeft, Play } from "lucide-react";
+import { Play } from "lucide-react";
 
 export function EvalWizardPage() {
   const navigate = useNavigate();
@@ -85,17 +86,7 @@ export function EvalWizardPage() {
 
   return (
     <div className="container py-8 max-w-3xl mx-auto">
-      <div className="flex items-center gap-4 mb-8">
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1"
-          onClick={() => navigate("/runs")}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Button>
-      </div>
+      <BackButton to="/runs" className="mb-8" />
 
       <h1 className="text-3xl font-bold tracking-tight mb-2">New Eval Run</h1>
       <p className="text-muted-foreground mb-8">
@@ -103,7 +94,6 @@ export function EvalWizardPage() {
       </p>
 
       <div className="space-y-6">
-        {/* Step 1: Prompt */}
         <Card className="border-border">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">1. Select Prompt & Version</CardTitle>
@@ -154,7 +144,6 @@ export function EvalWizardPage() {
           </CardContent>
         </Card>
 
-        {/* Step 2: Dataset */}
         <Card className="border-border">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">2. Select Dataset</CardTitle>
@@ -186,7 +175,6 @@ export function EvalWizardPage() {
           </CardContent>
         </Card>
 
-        {/* Step 3: Models */}
         <Card className="border-border">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">3. Select Models</CardTitle>
@@ -247,7 +235,6 @@ export function EvalWizardPage() {
           </CardContent>
         </Card>
 
-        {/* Step 4: Config */}
         <Card className="border-border">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">4. Configuration</CardTitle>

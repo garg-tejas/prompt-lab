@@ -1,15 +1,15 @@
 import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
+import { BackButton, StatusLabel } from "@/components/workbench";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { EvalRunDetailResponse, MetricScoreResponse } from "@/types/eval";
-import { ArrowLeft, Loader2, Download } from "lucide-react";
+import { Loader2, Download } from "lucide-react";
 
 export function EvalDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const [run, setRun] = useState<EvalRunDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
@@ -92,15 +92,7 @@ export function EvalDetailPage() {
   return (
     <div className="container py-8 space-y-6">
       <div className="flex items-center gap-4">
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1"
-          onClick={() => navigate("/runs")}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </Button>
+        <BackButton to="/runs" />
         {isRunning && (
           <Button
             variant="outline"
@@ -139,7 +131,7 @@ export function EvalDetailPage() {
       <div className="space-y-1">
         <div className="flex items-center gap-3">
           <h1 className="text-3xl font-bold tracking-tight">{run.name}</h1>
-          <StatusBadge status={run.status} />
+          <StatusLabel status={run.status} />
         </div>
         <div className="text-xs text-muted-foreground font-mono">
           Created: {new Date(run.created_at).toLocaleString()}
@@ -211,13 +203,11 @@ export function EvalDetailPage() {
                       {name.replace("_", " ")}
                     </div>
                     <div className="text-2xl font-bold text-foreground">
-                      {typeof stats === "object" ? stats.mean.toFixed(2) : stats}
+                      {stats.mean.toFixed(2)}
                     </div>
-                    {typeof stats === "object" && (
-                      <div className="text-xs text-muted-foreground font-mono mt-1">
-                        min {stats.min.toFixed(2)} / max {stats.max.toFixed(2)}
-                      </div>
-                    )}
+                    <div className="text-xs text-muted-foreground font-mono mt-1">
+                      min {stats.min.toFixed(2)} / max {stats.max.toFixed(2)}
+                    </div>
                   </div>
                 )
               )}
@@ -388,23 +378,5 @@ function ClaimList({ score }: { score?: MetricScoreResponse }) {
       ))}
       {score.explanation && <p className="text-muted-foreground">{score.explanation}</p>}
     </div>
-  );
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const styles: Record<string, string> = {
-    pending: "bg-muted text-muted-foreground",
-    running: "bg-amber-500/10 text-amber-500",
-    retrying: "bg-amber-500/10 text-amber-500",
-    completed: "bg-green-500/10 text-green-500",
-    failed: "bg-red-500/10 text-red-500",
-    cancelled: "bg-muted text-muted-foreground",
-  };
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${styles[status] || styles.pending}`}
-    >
-      {status}
-    </span>
   );
 }

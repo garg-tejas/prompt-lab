@@ -34,7 +34,6 @@ def download_crag(max_rows: int = 500):
     #   domain       -> metadata for context construction
     #   question_type -> metadata
     #   static_or_dynamic -> metadata
-    #   answer_type  -> 'valid', 'invalid', 'no_answer'
 
     rows = []
     for i, item in enumerate(ds):

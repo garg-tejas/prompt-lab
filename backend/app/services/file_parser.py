@@ -55,6 +55,7 @@ def parse_csv_file(content: bytes) -> List[dict]:
 def parse_json_file(content: bytes) -> List[dict]:
     try:
         data = json.loads(content.decode("utf-8-sig"))
+        json.dumps(data, ensure_ascii=False).encode()  # Lone surrogates cannot be stored.
         if isinstance(data, dict):
             data = data.get("data", data.get("rows", []))
         if not isinstance(data, list):
@@ -81,7 +82,7 @@ def parse_json_file(content: bytes) -> List[dict]:
 
 async def parse_upload_file(file: UploadFile) -> List[dict]:
     content = await file.read()
-    filename = file.filename or ""
+    filename = (file.filename or "").lower()
     if filename.endswith(".csv"):
         return parse_csv_file(content)
     elif filename.endswith(".json"):

@@ -12,7 +12,8 @@ from app.services.metrics import (
     split_context_chunks,
 )
 from app.core.templating import extract_variables, fill_template
-from app.services.eval_service import metrics_for_row
+from app.models.dataset import DatasetRow
+from app.services.eval_service import metrics_for_row, row_variables
 from app.services.file_parser import parse_csv_file, parse_json_file
 from app.services.prompt_service import compute_diff, version_text
 
@@ -108,6 +109,10 @@ class TestComputeDiff:
         new = "line one\nline three"
         diff = compute_diff(old, new)
         assert "-line two" in diff
+
+    def test_lines_are_not_double_spaced(self):
+        diff = compute_diff("a\nb\nc", "a\nB\nc")
+        assert diff.split("\n") == ["--- a", "+++ b", "@@ -1,3 +1,3 @@", " a", "-b", "+B", " c"]
 
     def test_modified_line(self):
         """A changed line should show both old and new versions."""
@@ -238,6 +243,17 @@ class TestTemplateAndMetrics:
         raw = b'[{"question":"q","context":"c","expected_answer":null},{"question":"","context":"c"}]'
         rows = parse_json_file(raw)
         assert len(rows) == 1 and rows[0]["expected_answer"] is None
+
+    def test_json_with_text_that_cannot_be_stored_is_rejected(self):
+        with pytest.raises(HTTPException) as error:
+            parse_json_file(b'[{"question": "\\ud800", "context": "c"}]')
+        assert error.value.status_code == 400
+
+    def test_extra_columns_cannot_replace_the_question(self):
+        row = DatasetRow(question="q", context="c", extras={"question": "other", "topic": "t"})
+        assert row_variables(row) == {
+            "question": "q", "context": "c", "expected_answer": "", "topic": "t",
+        }
 
     def test_json_without_usable_rows_is_rejected(self):
         with pytest.raises(HTTPException):

@@ -32,7 +32,7 @@ def test_csv_safe_leaves_plain_values():
 
 @pytest.mark.parametrize(
     "url",
-    ["http://127.0.0.1/x", "http://10.0.0.5/x", "http://169.254.169.254/latest", "ftp://example.com", "http://[::1]/", "http://[64:ff9b::7f00:1]/"],
+    ["http://127.0.0.1/x", "http://10.0.0.5/x", "http://169.254.169.254/latest", "ftp://example.com", "http://127.0.0.1:99999", "http://localhost:abc", "http://[::1", "http://[::1]/", "http://[64:ff9b::7f00:1]/"],
 )
 def test_url_guard_blocks_non_public(url):
     with pytest.raises(UnsafeURL):

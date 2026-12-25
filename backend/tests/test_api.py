@@ -4,11 +4,14 @@ from __future__ import annotations
 import hashlib
 from types import SimpleNamespace
 
+import httpx
 import pytest
+from sqlalchemy import select
+from sqlalchemy.exc import StatementError
 
 from app.models.access import ApiToken, Webhook, WebhookDelivery
 from app.models.ab_test import ABTest
-from app.services import prompt_service
+from app.services import ab_test_service, prompt_service
 from tests.factories import add_finished_run, add_run, seed
 
 
@@ -198,8 +201,52 @@ async def test_private_model_hosts_are_refused_outside_development(api, db, test
         lambda: SimpleNamespace(environment="production", allow_private_model_hosts=False),
     )
     api.user = test_user
-    body = {"name": "m", "model_name": "m", "provider": "x", "base_url": "http://127.0.0.1:9", "api_key": "k"}
-    assert (await api.post("/models", json=body)).status_code == 400
+    body = {"name": "m", "model_name": "m", "provider": "x", "api_key": "k"}
+    for base_url in ("http://127.0.0.1:9", "http://localhost:99999"):
+        assert (await api.post("/models", json={**body, "base_url": base_url})).status_code == 400
+
+
+async def test_negative_offsets_are_refused(api, db, test_user):
+    s = await seed(db, test_user)
+    api.user = test_user
+    for path in (f"/datasets/{s.dataset.id}", "/traces"):
+        assert (await api.get(path, params={"offset": -1})).status_code == 422
+
+
+async def test_upload_accepts_upper_case_extensions(api, db, test_user):
+    api.user = test_user
+    response = await api.post(
+        "/datasets/upload", data={"name": "d"}, files={"file": ("A.CSV", b"question,context\nq,c\n")}
+    )
+    assert response.json()["row_count"] == 1
+
+
+async def test_one_unreadable_webhook_secret_does_not_stop_the_others(db, test_user, monkeypatch):
+    from app.services import webhook_service
+
+    sent = []
+
+    async def post(_client, url, **_):
+        sent.append(url)
+        return httpx.Response(200, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    for name, secret in (("a", "s"), ("b", "enc:v1:broken"), ("c", "s")):
+        db.add(Webhook(url=f"https://{name}.example", secret=secret, events=[], created_by=test_user.id))
+    await db.commit()
+    await webhook_service.dispatch_event(db, test_user.id, "eval.completed", {})
+    assert sorted(sent) == ["https://a.example", "https://c.example"]
+    statuses = (await db.execute(select(WebhookDelivery.status))).scalars().all()
+    assert sorted(statuses) == ["delivered", "delivered", "failed"]
+
+
+async def test_comparison_that_cannot_be_stored_is_marked_failed(db, test_user, monkeypatch):
+    s = await _everything(db, test_user)
+    monkeypatch.setattr(ab_test_service, "compare_scores", lambda *_, **__: ({"bad": object()}, []))
+    with pytest.raises(StatementError):
+        await ab_test_service.compute_ab_test(db, s.ab.id)
+    await db.refresh(s.ab)
+    assert s.ab.status == "failed"
 
 
 async def test_cancel_stops_a_run_waiting_to_retry(api, db, test_user):

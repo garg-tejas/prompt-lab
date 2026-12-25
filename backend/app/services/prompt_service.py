@@ -42,14 +42,11 @@ def version_text(version: PromptVersion) -> str:
 
 
 def compute_diff(content_a: str, content_b: str) -> str:
-    a_lines = content_a.splitlines(keepends=True)
-    b_lines = content_b.splitlines(keepends=True)
-    diff = list(
+    return "\n".join(
         difflib.unified_diff(
-            a_lines, b_lines, fromfile="a", tofile="b", lineterm=""
+            content_a.split("\n"), content_b.split("\n"), fromfile="a", tofile="b", lineterm=""
         )
     )
-    return "\n".join(diff)
 
 
 async def get_or_create_tags(db: AsyncSession, tag_names: List[str]) -> List[PromptTag]:

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.core.crypto import decrypt_secret
-from app.core.url_guard import UnsafeURL, acheck_public_url
+from app.core.url_guard import acheck_public_url
 from app.models.access import Webhook, WebhookDelivery
 
 settings = get_settings()
@@ -28,9 +28,6 @@ async def dispatch_event(db: AsyncSession, owner_id: UUID, event: str, payload: 
             events = hook.events or []
             if events and event not in events:
                 continue
-            signature = hmac.new(
-                decrypt_secret(hook.secret).encode(), body.encode(), hashlib.sha256
-            ).hexdigest()
             attempts = 0
             last_error = None
             status = "failed"
@@ -39,6 +36,9 @@ async def dispatch_event(db: AsyncSession, owner_id: UUID, event: str, payload: 
                     await asyncio.sleep(delay)
                 attempts += 1
                 try:
+                    signature = hmac.new(
+                        decrypt_secret(hook.secret).encode(), body.encode(), hashlib.sha256
+                    ).hexdigest()
                     if settings.environment != "development":
                         await acheck_public_url(hook.url)
                     response = await client.post(
@@ -54,7 +54,7 @@ async def dispatch_event(db: AsyncSession, owner_id: UUID, event: str, payload: 
                     status = "delivered"
                     last_error = None
                     break
-                except UnsafeURL as exc:
+                except ValueError as exc:  # Unsafe URL or unreadable secret: retrying cannot help.
                     last_error = str(exc)
                     break
                 except (httpx.HTTPError, httpx.InvalidURL) as exc:

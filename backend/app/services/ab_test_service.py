@@ -140,6 +140,7 @@ async def compute_ab_test(db: AsyncSession, ab_test_id: UUID) -> ABTest:
         await db.commit()
 
     except Exception as exc:
+        await db.rollback()  # A failed flush leaves the session unusable until then.
         ab.status = "failed"
         ab.results_summary = {"error": str(exc)}
         await db.commit()

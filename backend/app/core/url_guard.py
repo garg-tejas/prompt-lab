@@ -22,12 +22,16 @@ def _is_public(addr: str) -> bool:
 
 def check_public_url(url: str) -> None:
     """Reject non-http(s) URLs and hosts resolving to private, loopback or link-local addresses."""
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+        port = parts.port or 443
+    except ValueError as exc:
+        raise UnsafeURL("URL is malformed") from exc
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise UnsafeURL("URL must be http(s) with a host")
     try:
-        infos = socket.getaddrinfo(parts.hostname, parts.port or 443, type=socket.SOCK_STREAM)
-    except socket.gaierror as exc:
+        infos = socket.getaddrinfo(parts.hostname, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError) as exc:
         raise UnsafeURL(f"Cannot resolve host: {parts.hostname}") from exc
     for info in infos:
         if not _is_public(info[4][0]):

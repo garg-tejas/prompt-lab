@@ -109,7 +109,7 @@ def test_compute_rejects_legacy_foreign_comparison_before_reading_results():
     ab = SimpleNamespace(eval_run_a_id=a.id, eval_run_b_id=b.id, created_by=owner)
     db = SimpleNamespace(
         execute=AsyncMock(side_effect=[SimpleNamespace(scalar_one_or_none=lambda: ab), fake_result([a, b])]),
-        commit=AsyncMock(),
+        commit=AsyncMock(), rollback=AsyncMock(),
     )
     with pytest.raises(ValueError, match="not found"):
         asyncio.run(compute_ab_test(db, uuid4()))
@@ -146,7 +146,7 @@ def test_compute_uses_human_overrides_and_records_missing_results():
             fake_result([recorded(f"row{i}", 1, 0) for i in range(6)]),
             fake_result([recorded(f"row{i}", 0, 1) for i in range(6)]),
         ]),
-        commit=AsyncMock(),
+        commit=AsyncMock(), rollback=AsyncMock(),
     )
     asyncio.run(compute_ab_test(db, uuid4()))
     assert ab.results_summary["metrics"]["faithfulness"]["winner"] == "b"

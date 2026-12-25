@@ -143,16 +143,14 @@ Return JSON with "verdicts" (statement, pass) and "explanation".""",
 
 
 def row_variables(row: DatasetRow) -> dict:
-    data = {
+    extras = row.extras or {}
+    return {
+        **{key: "" if value is None else str(value) for key, value in extras.items()},
+        # Last, so an extra column can never replace what the judge will be shown.
         "question": row.question,
         "context": row.context,
         "expected_answer": row.expected_answer or "",
     }
-    extras = row.extras or {}
-    if isinstance(extras, dict):
-        for key, value in extras.items():
-            data[str(key)] = "" if value is None else str(value)
-    return data
 
 
 def build_messages(prompt_version: PromptVersion, variables: dict) -> List[dict]:

@@ -215,7 +215,7 @@ async def list_deliveries(
 
 @router.get("/traces", response_model=TracePage)
 async def list_traces(
-    offset: int = 0,
+    offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

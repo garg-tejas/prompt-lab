@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
-import { api } from "@/lib/api";
+import { api, errorDetail } from "@/lib/api";
+import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { Dataset } from "@/types/eval";
@@ -38,6 +39,7 @@ export function DatasetListPage() {
       fetchDatasets();
     } catch (err) {
       console.error("Failed to delete dataset", err);
+      notify(errorDetail(err, "Failed to delete dataset"));
     }
   };
 

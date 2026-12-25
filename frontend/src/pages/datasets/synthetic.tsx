@@ -20,7 +20,7 @@ export function DatasetSyntheticPage() {
     e.preventDefault();
     setSubmitting(true);
     try {
-      await api.post("/api/v1/datasets/synthetic", {
+      await api.postForm("/api/v1/datasets/synthetic", {
         name: name || "Synthetic Dataset",
         context,
         num_pairs: parseInt(numPairs) || 5,

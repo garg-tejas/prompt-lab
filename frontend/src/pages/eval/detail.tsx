@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
+import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { EvalRunDetailResponse, MetricScoreResponse } from "@/types/eval";
@@ -299,11 +300,16 @@ export function EvalDetailPage() {
                               event.preventDefault();
                               if (!reviewId) return;
                               const parsed = Number(reviewScore);
-                              if (Number.isNaN(parsed)) return;
-                              await api.post(`/api/v1/eval-runs/scores/${reviewId}/review`, {
-                                score: parsed,
-                                note: reviewNote || null,
-                              });
+                              try {
+                                await api.post(`/api/v1/eval-runs/scores/${reviewId}/review`, {
+                                  score: parsed,
+                                  note: reviewNote || null,
+                                });
+                              } catch (err) {
+                                console.error("Failed to save review", err);
+                                notify("Failed to save review");
+                                return;
+                              }
                               setRun((current) => {
                                 if (!current) return current;
                                 return {
@@ -323,6 +329,11 @@ export function EvalDetailPage() {
                           >
                             <input
                               aria-label="Human score"
+                              type="number"
+                              min={0}
+                              max={1}
+                              step="any"
+                              required
                               className="w-16 rounded border border-border bg-background px-1 font-mono text-xs"
                               value={reviewScore}
                               onChange={(event) => setReviewScore(event.target.value)}

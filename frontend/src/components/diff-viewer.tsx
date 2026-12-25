@@ -11,11 +11,11 @@ export function DiffViewer({ diff }: { diff: string }) {
       <pre className="overflow-x-auto p-4 text-xs font-mono leading-relaxed">
         {lines.map((line, i) => {
           let colorClass = "text-foreground";
-          if (line.startsWith("+")) colorClass = "text-green-500";
+          // The first two lines are the --- and +++ file headers, not changes.
+          if (i < 2) colorClass = "text-muted-foreground";
+          else if (line.startsWith("+")) colorClass = "text-green-500";
           else if (line.startsWith("-")) colorClass = "text-red-500";
           else if (line.startsWith("@@")) colorClass = "text-amber-500";
-          else if (line.startsWith("---") || line.startsWith("+++"))
-            colorClass = "text-muted-foreground";
 
           return (
             <div key={i} className={colorClass}>

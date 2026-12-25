@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios, { isAxiosError } from "axios";
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "",
@@ -10,6 +10,12 @@ let _getToken: (() => Promise<string | null>) | null = null;
 
 export function setClerkTokenGetter(fn: (() => Promise<string | null>) | null) {
   _getToken = fn;
+}
+
+/** The reason the API gave for refusing a request, or the fallback when it gave none. */
+export function errorDetail(err: unknown, fallback: string): string {
+  const detail = isAxiosError(err) ? err.response?.data?.detail : null;
+  return typeof detail === "string" ? detail : fallback;
 }
 
 // Register interceptor ONCE at module load — never ejected.

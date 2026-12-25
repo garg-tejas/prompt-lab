@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { api } from "@/lib/api";
+import { api, errorDetail } from "@/lib/api";
+import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ModelEndpoint } from "@/types/eval";
@@ -33,6 +34,7 @@ export function ModelListPage() {
       fetchModels();
     } catch (err) {
       console.error("Failed to delete model", err);
+      notify(errorDetail(err, "Failed to delete model"));
     }
   };
 

@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { isAxiosError } from "axios";
-import { api } from "@/lib/api";
+import { api, errorDetail } from "@/lib/api";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,8 +36,7 @@ export function ABTestCreatePage() {
       navigate(`/ab-tests/${res.data.id}`);
     } catch (err) {
       console.error("Failed to create AB test", err);
-      const detail = isAxiosError(err) ? err.response?.data?.detail : null;
-      notify(typeof detail === "string" ? detail : "Failed to create A/B test");
+      notify(errorDetail(err, "Failed to create A/B test"));
     } finally {
       setSubmitting(false);
     }

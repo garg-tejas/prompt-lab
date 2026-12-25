@@ -16,6 +16,7 @@ export function EvalWizardPage() {
   const [models, setModels] = useState<ModelEndpoint[]>([]);
 
   const [selectedPrompt, setSelectedPrompt] = useState<Prompt | null>(null);
+  const [versions, setVersions] = useState<PromptVersion[]>([]);
   const [selectedVersion, setSelectedVersion] = useState<PromptVersion | null>(null);
   const [selectedDataset, setSelectedDataset] = useState<Dataset | null>(null);
   const [selectedModel, setSelectedModel] = useState<ModelEndpoint | null>(null);
@@ -31,6 +32,23 @@ export function EvalWizardPage() {
     api.get("/api/v1/datasets").then((r) => setDatasets(r.data));
     api.get("/api/v1/models").then((r) => setModels(r.data));
   }, []);
+
+  // The prompt list carries only the latest version, so the full history is fetched on selection.
+  const selectedPromptId = selectedPrompt?.id;
+  useEffect(() => {
+    if (!selectedPromptId) return;
+    const controller = new AbortController();
+    setVersions([]);
+    api
+      .get<Prompt>(`/api/v1/prompts/${selectedPromptId}`, { signal: controller.signal })
+      .then((r) => setVersions(r.data.versions ?? []))
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        console.error("Failed to load prompt versions", err);
+        notify("Failed to load prompt versions");
+      });
+    return () => controller.abort();
+  }, [selectedPromptId]);
 
   const handleSubmit = async () => {
     if (!selectedPrompt || !selectedVersion || !selectedDataset || !selectedModel || !selectedJudge) return;
@@ -117,7 +135,7 @@ export function EvalWizardPage() {
               <div className="space-y-2">
                 <div className="text-sm font-medium">Select Version</div>
                 <div className="flex flex-wrap gap-2">
-                  {selectedPrompt.versions?.map((v) => (
+                  {versions.map((v) => (
                     <button
                       key={v.id}
                       onClick={() => setSelectedVersion(v)}

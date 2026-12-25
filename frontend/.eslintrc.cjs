@@ -5,5 +5,5 @@ module.exports = {
   parserOptions: { ecmaVersion: "latest", sourceType: "module" },
   plugins: ["react-hooks"],
   extends: ["plugin:react-hooks/recommended"],
-  ignorePatterns: ["dist/", "node_modules/", ".deps-before-ui-20261025/"],
+  ignorePatterns: ["dist/", "node_modules/"],
 }

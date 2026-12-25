@@ -6,29 +6,18 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
 interface PromptFormProps {
-  initialName?: string;
-  initialDescription?: string;
-  initialContent?: string;
-  initialTags?: string;
   onSuccess: () => void;
   onCancel: () => void;
 }
 
-export function PromptForm({
-  initialName = "",
-  initialDescription = "",
-  initialContent = "",
-  initialTags = "",
-  onSuccess,
-  onCancel,
-}: PromptFormProps) {
-  const [name, setName] = useState(initialName);
-  const [description, setDescription] = useState(initialDescription);
+export function PromptForm({ onSuccess, onCancel }: PromptFormProps) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [messagesText, setMessagesText] = useState("[]");
   const [systemContent, setSystemContent] = useState("");
-  const [content, setContent] = useState(initialContent);
+  const [content, setContent] = useState("");
   const [commitMessage, setCommitMessage] = useState("");
-  const [tags, setTags] = useState(initialTags);
+  const [tags, setTags] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const variables = Array.from(

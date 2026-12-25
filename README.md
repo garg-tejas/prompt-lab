@@ -202,7 +202,7 @@ backend/app/
   tasks/       Celery app, tasks and the stale-run sweep
 backend/alembic/   migrations
 backend/tests/     unit and API tests; integration/ needs PostgreSQL and Redis
-frontend/src/      pages, components, stores, types
+frontend/src/      pages, components, hooks, types
 sdk/               ingest client
 .github/           CI workflow and the eval-gate action
 ```

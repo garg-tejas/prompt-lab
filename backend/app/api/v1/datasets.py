@@ -15,7 +15,7 @@ from app.schemas.eval import DatasetCreate, DatasetResponse, DatasetDetailRespon
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 
 
-def _dataset_response(dataset: Dataset) -> DatasetResponse:
+def _dataset_response(dataset: Dataset, row_count: int | None = None) -> DatasetResponse:
     return DatasetResponse(
         id=dataset.id,
         name=dataset.name,
@@ -23,7 +23,7 @@ def _dataset_response(dataset: Dataset) -> DatasetResponse:
         domain_tag=dataset.domain_tag,
         owner_id=dataset.owner_id,
         created_at=dataset.created_at,
-        row_count=len(dataset.rows),
+        row_count=len(dataset.rows) if row_count is None else row_count,
     )
 
 
@@ -91,7 +91,7 @@ async def list_datasets(
     user: User = Depends(get_current_user),
 ):
     datasets = await dataset_service.list_datasets(db, user)
-    return [_dataset_response(d) for d in datasets]
+    return [_dataset_response(d, count) for d, count in datasets]
 
 
 @router.get("/{dataset_id}", response_model=DatasetDetailResponse)

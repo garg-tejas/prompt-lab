@@ -19,16 +19,16 @@ import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
-from fastapi import HTTPException
-
 from app.core.comparison import DECISION_METRICS, compare_scores, matching_eligibility
 from app.core.dataset_snapshot import dataset_fingerprint
-from app.services import eval_service
-from app.services.file_parser import clean_rows, parse_csv_file, parse_json_file
+from app.core.judge_prompts import JUDGE_PROMPTS
 from app.services.metrics import summary_value
 
+# The pipeline (openai, SQLAlchemy) and the file parser (FastAPI) are imported where they are
+# used, so --help, argument errors and comparing stored runs do not pay for loading them.
+
 OK, REGRESSION, UNDECIDED = 0, 1, 2
-METRICS = list(eval_service.JUDGE_PROMPTS)
+METRICS = list(JUDGE_PROMPTS)
 _CODE_BLOCK = re.compile(r"```[\w+-]*[ \t]*\n?(.*?)(?:```|\Z)", re.DOTALL)
 _SCORE_FIELDS = ("latency_ms", "estimated_cost", "judge_cost", "input_tokens", "output_tokens")
 
@@ -45,6 +45,10 @@ def last_code_block(text: str) -> str:
 
 def load_dataset(path: Path) -> list:
     """CSV, JSON or JSONL with the columns the upload API takes. IDs depend only on the file."""
+    from fastapi import HTTPException
+
+    from app.services.file_parser import clean_rows, parse_csv_file, parse_json_file
+
     content = path.read_bytes()
     try:
         if path.suffix.lower() == ".csv":
@@ -101,6 +105,8 @@ def endpoint(name: str, base_url: str, key_env: str, price: str | None) -> Simpl
 
 def _identity(args, prompt_path: Path, rows: list) -> dict:
     """What must match for stored rows to be reused."""
+    from app.services import eval_service
+
     return {
         "promptlab_run": 1,
         "prompt": prompt_path.name,
@@ -150,6 +156,8 @@ def _write(path: Path, run: dict) -> None:
 
 async def run_eval(args, prompt_path: Path, out: Path | None) -> dict:
     """Evaluate one prompt file. An existing output file for the same inputs is resumed."""
+    from app.services import eval_service
+
     all_rows = load_dataset(args.dataset)
     rows = eval_service.sample_rows(all_rows, args.dataset.name, args.sample_size, args.seed)
     prompt = load_prompt(prompt_path)

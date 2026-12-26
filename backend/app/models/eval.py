@@ -66,7 +66,7 @@ class MetricScore(Base):
     __tablename__ = "metric_scores"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    eval_result_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("eval_results.id"), nullable=False)
+    eval_result_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("eval_results.id"), nullable=False, index=True)
     metric_name: Mapped[str] = mapped_column(String, nullable=False)
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
     human_score: Mapped[float | None] = mapped_column(Float, nullable=True)

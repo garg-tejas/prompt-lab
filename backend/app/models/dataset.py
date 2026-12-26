@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import List
 from app.core.time import utcnow
 
-from sqlalchemy import String, Text, DateTime, ForeignKey, JSON
+from sqlalchemy import String, Text, DateTime, ForeignKey, Index, JSON
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -27,6 +27,9 @@ class Dataset(Base):
 
 class DatasetRow(Base):
     __tablename__ = "dataset_rows"
+    __table_args__ = (
+        Index("ix_dataset_rows_dataset_id_created_at", "dataset_id", "created_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     dataset_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("datasets.id"), nullable=False)

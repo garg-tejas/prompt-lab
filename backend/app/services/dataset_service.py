@@ -2,7 +2,7 @@ from typing import List, Optional
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.models.dataset import Dataset, DatasetRow
@@ -44,14 +44,17 @@ async def get_dataset(db: AsyncSession, dataset_id: UUID) -> Optional[Dataset]:
     return result.scalar_one_or_none()
 
 
-async def list_datasets(db: AsyncSession, owner: User) -> List[Dataset]:
+async def list_datasets(db: AsyncSession, owner: User) -> List[tuple[Dataset, int]]:
+    """Each dataset with its row count, counted by the database instead of loading the rows."""
+    row_count = (
+        select(func.count()).where(DatasetRow.dataset_id == Dataset.id).scalar_subquery()
+    )
     result = await db.execute(
-        select(Dataset)
-        .options(selectinload(Dataset.rows))
+        select(Dataset, row_count)
         .where(Dataset.owner_id == owner.id)
         .order_by(Dataset.created_at.desc())
     )
-    return list(result.scalars().all())
+    return [tuple(row) for row in result.all()]
 
 
 class ResourceInUse(Exception):

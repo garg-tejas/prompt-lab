@@ -6,11 +6,19 @@ import random
 import re
 import time
 from datetime import timedelta
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import List
 from uuid import UUID, uuid4
+from app.core.judge_prompts import JUDGE_PROMPTS
 from app.core.time import utcnow
 
-from openai import AsyncOpenAI, BadRequestError, UnprocessableEntityError
+import httpx
+from openai import (
+    AsyncOpenAI,
+    BadRequestError,
+    DefaultAsyncHttpxClient,
+    UnprocessableEntityError,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import selectinload
@@ -87,61 +95,6 @@ JUDGE_SCHEMA = {
     },
 }
 
-JUDGE_PROMPTS = {
-    "faithfulness": """Break the answer into atomic claims. For each claim, pass is true only when the context supports it. Do not give a holistic score.
-
-Context:
-{context}
-
-Answer:
-{answer}
-
-Return JSON with "verdicts" (statement, pass) and "explanation".""",
-    "answer_relevance": """List what the question asks for. For each part, pass is true only when the answer addresses it.
-
-Question:
-{question}
-
-Answer:
-{answer}
-
-Return JSON with "verdicts" (statement, pass) and "explanation".""",
-    "context_precision": """Each block below is one retrieved chunk. Return one verdict per block, in order. pass is true only when that chunk helps answer the question.
-
-Question:
-{question}
-
-Chunks:
-{chunks}
-
-Return JSON with "verdicts" (statement, pass) and "explanation".""",
-    "context_recall": """Break the ground-truth answer into facts. For each fact, pass is true only when the context contains it.
-
-Context:
-{context}
-
-Question:
-{question}
-
-Ground-truth answer:
-{expected_answer}
-
-Return JSON with "verdicts" (statement, pass) and "explanation".""",
-    "answer_correctness": """Break the ground-truth answer into facts. For each fact, pass is true only when the model answer states it without contradiction.
-
-Question:
-{question}
-
-Model answer:
-{answer}
-
-Ground-truth answer:
-{expected_answer}
-
-Return JSON with "verdicts" (statement, pass) and "explanation".""",
-}
-
-
 def row_variables(row: DatasetRow) -> dict:
     extras = row.extras or {}
     return {
@@ -172,6 +125,26 @@ def build_messages(prompt_version: PromptVersion, variables: dict) -> List[dict]
     return messages
 
 
+_http: tuple | None = None  # (event loop, client)
+
+
+def _http_client() -> DefaultAsyncHttpxClient:
+    """One connection pool per event loop.
+
+    A client of its own for every call rebuilt the TLS context and opened a new connection,
+    which cost more CPU than the rest of the pipeline.
+    """
+    global _http
+    loop = asyncio.get_running_loop()
+    if _http is None or _http[0] is not loop or _http[1].is_closed:
+        # Endpoints belong to different users, so the shared client keeps no cookies.
+        no_cookies = CookieJar(DefaultCookiePolicy(allowed_domains=[]))
+        # httpcore scans every pooled connection on each request, so keep the idle set small.
+        limits = httpx.Limits(max_connections=1000, max_keepalive_connections=20)
+        _http = (loop, DefaultAsyncHttpxClient(cookies=no_cookies, limits=limits))
+    return _http[1]
+
+
 async def call_llm(
     model: ModelEndpoint,
     messages: List[dict],
@@ -181,25 +154,27 @@ async def call_llm(
 ) -> tuple:
     await check_model_url(model.base_url)
     request = {"model": model.model_name, "messages": messages, "temperature": temperature}
-    async with AsyncOpenAI(
+    # Not closed here: closing it would close the shared connection pool.
+    client = AsyncOpenAI(
         base_url=model.base_url,
         api_key=decrypt_secret(model.api_key),
         timeout=LLM_TIMEOUT_S,
         max_retries=max_retries,
-    ) as client:
-        start = time.perf_counter()
-        if response_format is None:
+        http_client=_http_client(),
+    )
+    start = time.perf_counter()
+    if response_format is None:
+        response = await client.chat.completions.create(**request)
+    else:
+        try:
+            response = await client.chat.completions.create(
+                **request, response_format=response_format
+            )
+        except (BadRequestError, UnprocessableEntityError):
+            # The provider rejected the schema. Rate limits and outages must not
+            # land here, or every one of them would be sent twice.
             response = await client.chat.completions.create(**request)
-        else:
-            try:
-                response = await client.chat.completions.create(
-                    **request, response_format=response_format
-                )
-            except (BadRequestError, UnprocessableEntityError):
-                # The provider rejected the schema. Rate limits and outages must not
-                # land here, or every one of them would be sent twice.
-                response = await client.chat.completions.create(**request)
-        latency_ms = (time.perf_counter() - start) * 1000
+    latency_ms = (time.perf_counter() - start) * 1000
     return response, latency_ms
 
 

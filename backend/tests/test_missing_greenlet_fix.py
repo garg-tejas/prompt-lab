@@ -7,7 +7,7 @@ from app.services import dataset_service, prompt_service
 
 
 async def test_list_datasets_with_rows(db: AsyncSession, test_user: User):
-    """Verify list_datasets eagerly loads rows (no MissingGreenlet)."""
+    """Verify list_datasets returns row counts without lazy loading (no MissingGreenlet)."""
     dataset = Dataset(name="test-ds", owner_id=test_user.id)
     db.add(dataset)
     await db.flush()
@@ -17,9 +17,7 @@ async def test_list_datasets_with_rows(db: AsyncSession, test_user: User):
 
     datasets = await dataset_service.list_datasets(db, test_user)
     assert len(datasets) >= 1
-    d = next((x for x in datasets if x.id == dataset.id), None)
-    assert d is not None
-    assert len(d.rows) == 2
+    assert [count for x, count in datasets if x.id == dataset.id] == [2]
 
 
 async def test_create_prompt_loads_versions(db: AsyncSession, test_user: User):

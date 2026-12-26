@@ -1,58 +1,31 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { api } from "@/lib/api";
+import { api, errorDetail } from "@/lib/api";
+import { useResource } from "@/hooks/useResource";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
-import { BackButton, StatusLabel } from "@/components/workbench";
+import { BackButton, LoadError, StatusLabel } from "@/components/workbench";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { EvalRunDetailResponse, MetricScoreResponse } from "@/types/eval";
 import { Loader2, Download } from "lucide-react";
 
 export function EvalDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [run, setRun] = useState<EvalRunDetailResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data: run, loading, error, reload, setData: setRun } = useResource<EvalRunDetailResponse>(`/api/v1/eval-runs/${id}`, 2000);
   const [cancelling, setCancelling] = useState(false);
   const [reviewId, setReviewId] = useState<string | null>(null);
   const [reviewScore, setReviewScore] = useState("");
   const [reviewNote, setReviewNote] = useState("");
-
-  useEffect(() => {
-    if (!id) return;
-    let timer = 0;
-    let active = true;
-
-    const tick = async () => {
-      try {
-        const res = await api.get(`/api/v1/eval-runs/${id}`);
-        if (!active) return;
-        setRun(res.data);
-        const status = res.data.status as string;
-        if (["pending", "running", "retrying"].includes(status)) {
-          timer = window.setTimeout(tick, 2000);
-        }
-      } catch (err) {
-        console.error("Failed to fetch eval run", err);
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    tick();
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [id]);
 
   const cancelRun = async () => {
     if (!id) return;
     setCancelling(true);
     try {
       const res = await api.post(`/api/v1/eval-runs/${id}/cancel`);
-      setRun((current) => (current ? { ...current, ...res.data, results: current.results } : current));
+      setRun((current) => ({ ...current, ...res.data, results: current.results }));
     } catch (err) {
       console.error("Failed to cancel eval run", err);
+      notify(errorDetail(err, "Failed to stop the run"));
     } finally {
       setCancelling(false);
     }
@@ -67,20 +40,22 @@ export function EvalDetailPage() {
   }
 
   if (!run) {
-    return (
-      <div className="container py-8 text-sm text-muted-foreground">
-        Eval run not found.
-      </div>
-    );
+    return <div className="container py-8 space-y-6"><BackButton to="/runs" /><LoadError what="Evaluation run" error={error} onRetry={reload} /></div>;
   }
 
   const isRunning = ["pending", "running", "retrying"].includes(run.status);
 
   const handleExport = async (format: "json" | "csv") => {
     if (!id) return;
-    const res = await api.get(`/api/v1/eval-runs/${id}/export/${format}`, {
-      responseType: "blob",
-    });
+    let res;
+    try {
+      res = await api.get(`/api/v1/eval-runs/${id}/export/${format}`, {
+        responseType: "blob",
+      });
+    } catch {
+      notify("Failed to export this run");
+      return;
+    }
     const href = URL.createObjectURL(res.data);
     const link = document.createElement("a");
     link.href = href;
@@ -91,7 +66,7 @@ export function EvalDetailPage() {
 
   return (
     <div className="container py-8 space-y-6">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <BackButton to="/runs" />
         {isRunning && (
           <Button
@@ -129,7 +104,7 @@ export function EvalDetailPage() {
       </div>
 
       <div className="space-y-1">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-3xl font-bold tracking-tight">{run.name}</h1>
           <StatusLabel status={run.status} />
         </div>
@@ -140,10 +115,12 @@ export function EvalDetailPage() {
         </div>
       </div>
 
+      {!!error && <p role="alert" className="text-sm text-destructive">Could not refresh this run. Showing the last copy received.</p>}
+
       {run.results_summary?.anomaly && (
-        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm">
-          <div className="font-medium text-amber-400">Regression against earlier runs</div>
-          <ul className="mt-2 space-y-1 font-mono text-xs text-amber-100/80">
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm" role="alert">
+          <div className="font-semibold text-amber-500">Regression against earlier runs</div>
+          <ul className="mt-2 space-y-1 font-mono text-xs text-foreground">
             {run.results_summary.anomaly.drops.map((drop: { metric: string; previous: number; current: number; drop: number }) => (
               <li key={drop.metric}>
                 {drop.metric}: {drop.previous.toFixed(2)} → {drop.current.toFixed(2)} (Δ {drop.drop.toFixed(2)})
@@ -203,10 +180,10 @@ export function EvalDetailPage() {
                       {name.replace("_", " ")}
                     </div>
                     <div className="text-2xl font-bold text-foreground">
-                      {stats.mean.toFixed(2)}
+                      {stats.mean?.toFixed(2) ?? "Unavailable"}
                     </div>
                     <div className="text-xs text-muted-foreground font-mono mt-1">
-                      min {stats.min.toFixed(2)} / max {stats.max.toFixed(2)}
+                      min {stats.min?.toFixed(2) ?? "—"} / max {stats.max?.toFixed(2) ?? "—"}
                     </div>
                   </div>
                 )
@@ -222,7 +199,7 @@ export function EvalDetailPage() {
             <CardTitle className="text-base">Per-Sample Results</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Per-sample results">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground">
@@ -264,6 +241,7 @@ export function EvalDetailPage() {
                             <button
                               key={score.id}
                               type="button"
+                              aria-expanded={reviewId === score.id}
                               className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground"
                               title={score.human_note || score.explanation || ""}
                               onClick={() => {
@@ -301,7 +279,6 @@ export function EvalDetailPage() {
                                 return;
                               }
                               setRun((current) => {
-                                if (!current) return current;
                                 return {
                                   ...current,
                                   results: current.results.map((row) => ({

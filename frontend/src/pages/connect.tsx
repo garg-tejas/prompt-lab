@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, errorDetail } from "@/lib/api";
+import { notify } from "@/components/notice";
+import { LoadError } from "@/components/workbench";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,6 +41,14 @@ export function ConnectPage() {
   const [hookUrl, setHookUrl] = useState("");
   const [freshSecret, setFreshSecret] = useState<string | null>(null);
 
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  // A refused action says so instead of failing silently.
+  const attempt = (action: () => Promise<unknown>, failure: string) => () => {
+    action().catch((err) => notify(errorDetail(err, failure)));
+  };
+
   const load = async (offset = 0) => {
     const [tokenRes, hookRes, traceRes] = await Promise.all([
       api.get("/api/v1/tokens"),
@@ -50,10 +60,16 @@ export function ConnectPage() {
     setTraces(traceRes.data.items);
     setTraceTotal(traceRes.data.total);
     setTraceOffset(traceRes.data.offset);
+    setLoaded(true);
+    setLoadError(null);
+  };
+
+  const refresh = (offset = 0) => {
+    load(offset).catch(setLoadError);
   };
 
   useEffect(() => {
-    load().catch((err) => console.error(err));
+    load().catch(setLoadError);
   }, []);
 
   const createToken = async () => {
@@ -81,6 +97,8 @@ export function ConnectPage() {
         </p>
       </div>
 
+      {!!loadError && <LoadError what="Tokens, webhooks and traces" error={loadError} onRetry={() => refresh(traceOffset)} />}
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">API token</CardTitle>
@@ -91,8 +109,9 @@ export function ConnectPage() {
               value={tokenName}
               onChange={(e) => setTokenName(e.target.value)}
               placeholder="Token name"
+              aria-label="Token name"
             />
-            <Button onClick={createToken}>Create</Button>
+            <Button onClick={attempt(createToken, "Failed to create the token")}>Create</Button>
           </div>
           {freshToken && (
             <pre className="overflow-x-auto rounded-md border border-border bg-background p-3 text-xs font-mono text-primary">
@@ -107,17 +126,17 @@ export function ConnectPage() {
                 </span>
                 <button
                   className="text-destructive"
-                  onClick={async () => {
+                  onClick={attempt(async () => {
                     await api.delete(`/api/v1/tokens/${token.id}`);
-                    load();
-                  }}
+                    await load();
+                  }, "Failed to revoke the token")}
                 >
                   Revoke
                 </button>
               </li>
             ))}
           </ul>
-          <pre className="overflow-x-auto rounded-md border border-border bg-background p-3 text-xs font-mono leading-relaxed text-muted-foreground">{`from promptlab import PromptLab
+          <pre tabIndex={0} role="region" aria-label="SDK example" className="overflow-x-auto rounded-md border border-border bg-background p-3 text-xs font-mono leading-relaxed text-muted-foreground">{`from promptlab import PromptLab
 
 lab = PromptLab("http://localhost:8000", "pl_...")
 lab.ingest(
@@ -138,8 +157,9 @@ lab.ingest(
               value={hookUrl}
               onChange={(e) => setHookUrl(e.target.value)}
               placeholder="https://example.com/hooks/promptlab"
+              aria-label="Webhook URL"
             />
-            <Button onClick={createHook} disabled={!hookUrl}>
+            <Button onClick={attempt(createHook, "Failed to add the webhook")} disabled={!hookUrl}>
               Add
             </Button>
           </div>
@@ -156,19 +176,19 @@ lab.ingest(
                   <span className="truncate">{hook.url}</span>
                   <span className="flex gap-3">
                     <button
-                      onClick={async () => {
+                      onClick={attempt(async () => {
                         const res = await api.get(`/api/v1/webhooks/${hook.id}/deliveries`);
                         setDeliveries((current) => ({ ...current, [hook.id]: res.data }));
-                      }}
+                      }, "Failed to load the delivery log")}
                     >
                       Log
                     </button>
                     <button
                       className="text-destructive"
-                      onClick={async () => {
+                      onClick={attempt(async () => {
                         await api.delete(`/api/v1/webhooks/${hook.id}`);
-                        load();
-                      }}
+                        await load();
+                      }, "Failed to remove the webhook")}
                     >
                       Remove
                     </button>
@@ -191,7 +211,9 @@ lab.ingest(
           <CardTitle className="text-base">Recent traces</CardTitle>
         </CardHeader>
         <CardContent>
-          {traces.length === 0 ? (
+          {!loaded ? (
+            <p className="text-sm text-muted-foreground">{loadError ? "Unavailable." : "Loading traces..."}</p>
+          ) : traces.length === 0 ? (
             <p className="text-sm text-muted-foreground">No traces yet.</p>
           ) : (
             <ul className="space-y-3">
@@ -220,10 +242,10 @@ lab.ingest(
                 {traceOffset + 1}–{Math.min(traceOffset + 50, traceTotal)} of {traceTotal}
               </span>
               <span className="flex gap-3">
-                <button type="button" disabled={traceOffset === 0} onClick={() => load(Math.max(0, traceOffset - 50))}>
+                <button type="button" disabled={traceOffset === 0} onClick={() => refresh(Math.max(0, traceOffset - 50))}>
                   Previous
                 </button>
-                <button type="button" disabled={traceOffset + 50 >= traceTotal} onClick={() => load(traceOffset + 50)}>
+                <button type="button" disabled={traceOffset + 50 >= traceTotal} onClick={() => refresh(traceOffset + 50)}>
                   Next
                 </button>
               </span>

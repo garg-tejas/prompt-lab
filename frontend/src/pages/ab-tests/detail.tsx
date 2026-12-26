@@ -1,45 +1,14 @@
-import { useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router-dom";
-import { api } from "@/lib/api";
+import { useResource } from "@/hooks/useResource";
 import { Button } from "@/components/ui/button";
-import { BackButton } from "@/components/workbench";
+import { BackButton, LoadError } from "@/components/workbench";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ABTestDetailResponse } from "@/types/ab_test";
 import { RefreshCw, Trophy, AlertTriangle } from "lucide-react";
 
 export function ABTestDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [test, setTest] = useState<ABTestDetailResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const fetchTest = useCallback(async (silent = false, signal?: AbortSignal) => {
-    if (!id) return null;
-    if (!silent) setLoading(true);
-    try {
-      const res = await api.get(`/api/v1/ab-tests/${id}`, { signal });
-      if (signal?.aborted) return null;
-      setTest(res.data);
-      return res.data as ABTestDetailResponse;
-    } catch (err) {
-      if (!signal?.aborted) console.error("Failed to fetch AB test", err);
-      return null;
-    } finally {
-      if (!silent && !signal?.aborted) setLoading(false);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    let timer: number | undefined;
-    const controller = new AbortController();
-    const tick = async (silent: boolean) => {
-      const row = await fetchTest(silent, controller.signal);
-      if (!controller.signal.aborted && row && (row.status === "pending" || row.status === "running")) {
-        timer = window.setTimeout(() => tick(true), 3000);
-      }
-    };
-    tick(false);
-    return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [fetchTest]);
+  const { data: test, loading, error, reload } = useResource<ABTestDetailResponse>(`/api/v1/ab-tests/${id}`, 3000);
 
   if (loading) {
     return (
@@ -50,11 +19,7 @@ export function ABTestDetailPage() {
   }
 
   if (!test) {
-    return (
-      <div className="container py-8 text-sm text-muted-foreground">
-        A/B test not found.
-      </div>
-    );
+    return <div className="container py-8 space-y-6"><BackButton to="/ab-tests" /><LoadError what="A/B comparison" error={error} onRetry={reload} /></div>;
   }
 
   const isRunning = test.status === "running" || test.status === "pending";
@@ -71,7 +36,7 @@ export function ABTestDetailPage() {
             variant="outline"
             size="sm"
             className="gap-1"
-            onClick={() => fetchTest()}
+            onClick={reload}
           >
             <RefreshCw className="h-4 w-4" />
             Refresh
@@ -80,7 +45,7 @@ export function ABTestDetailPage() {
       </div>
 
       <div className="space-y-1">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-3xl font-bold tracking-tight">{test.name}</h1>
           {overall && overall !== "tie" && (
             <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
@@ -122,13 +87,15 @@ export function ABTestDetailPage() {
         </div>
       </div>
 
+      {!!error && <p role="alert" className="text-sm text-destructive">Could not refresh this comparison. Showing the last copy received.</p>}
+
       {Object.keys(metrics).length > 0 && (
         <Card className="border-border">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Head-to-Head Comparison</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Metric comparison">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground">
@@ -213,7 +180,7 @@ export function ABTestDetailPage() {
             <CardTitle className="text-base">Per-Sample Breakdown</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Per-sample breakdown">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground">

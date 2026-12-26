@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { api } from "@/lib/api";
-import { BackButton } from "@/components/workbench";
+import { useResource } from "@/hooks/useResource";
+import { BackButton, LoadError } from "@/components/workbench";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Dataset } from "@/types/eval";
@@ -9,35 +9,10 @@ import { Database } from "lucide-react";
 
 export function DatasetDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [dataset, setDataset] = useState<Dataset | null>(null);
-  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const pageSize = 50;
-
-  const fetchDataset = useCallback(async (nextOffset: number, signal?: AbortSignal) => {
-    if (!id) return;
-    setLoading(true);
-    try {
-      const res = await api.get(`/api/v1/datasets/${id}`, {
-        params: { offset: nextOffset, limit: pageSize },
-        signal,
-      });
-      if (signal?.aborted) return;
-      setDataset(res.data);
-      setOffset(nextOffset);
-    } catch (err) {
-      if (!signal?.aborted) console.error("Failed to fetch dataset", err);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchDataset(0, controller.signal);
-    return () => controller.abort();
-  }, [fetchDataset]);
+  const { data: dataset, loading, error, reload } = useResource<Dataset>(`/api/v1/datasets/${id}?offset=${offset}&limit=${pageSize}`);
 
   if (loading) {
     return (
@@ -48,11 +23,7 @@ export function DatasetDetailPage() {
   }
 
   if (!dataset) {
-    return (
-      <div className="container py-8 text-sm text-muted-foreground">
-        Dataset not found.
-      </div>
-    );
+    return <div className="container py-8 space-y-6"><BackButton to="/datasets" /><LoadError what="Dataset" error={error} onRetry={reload} /></div>;
   }
 
   return (
@@ -79,11 +50,12 @@ export function DatasetDetailPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter rows"
+            aria-label="Filter rows"
             className="mt-2"
           />
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Dataset rows">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-muted-foreground">
@@ -133,16 +105,18 @@ export function DatasetDetailPage() {
             </span>
             <span className="flex gap-3">
               <button
+                className="disabled:opacity-50"
                 type="button"
                 disabled={offset === 0}
-                onClick={() => fetchDataset(Math.max(0, offset - pageSize))}
+                onClick={() => setOffset(Math.max(0, offset - pageSize))}
               >
                 Previous
               </button>
               <button
+                className="disabled:opacity-50"
                 type="button"
                 disabled={offset + pageSize >= dataset.row_count}
-                onClick={() => fetchDataset(offset + pageSize)}
+                onClick={() => setOffset(offset + pageSize)}
               >
                 Next
               </button>

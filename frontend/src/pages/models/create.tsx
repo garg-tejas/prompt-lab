@@ -58,47 +58,47 @@ export function ModelCreatePage() {
         <Card className="border-border">
           <CardContent className="p-5 space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Display Name</label>
+              <label className="block space-y-2">
+                <span className="block text-sm font-medium">Display Name</span>
                 <Input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g., GPT-4 Production"
                   required
                 />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Model Name</label>
+              </label>
+              <label className="block space-y-2">
+                <span className="block text-sm font-medium">Model Name</span>
                 <Input
                   value={modelName}
                   onChange={(e) => setModelName(e.target.value)}
                   placeholder="e.g., gpt-4"
                   required
                 />
-              </div>
+              </label>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Provider</label>
+              <label className="block space-y-2">
+                <span className="block text-sm font-medium">Provider</span>
                 <Input
                   value={provider}
                   onChange={(e) => setProvider(e.target.value)}
                   placeholder="e.g., openai"
                   required
                 />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Base URL</label>
+              </label>
+              <label className="block space-y-2">
+                <span className="block text-sm font-medium">Base URL</span>
                 <Input
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
                   placeholder="https://api.openai.com/v1"
                   required
                 />
-              </div>
+              </label>
             </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">API Key</label>
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium">API Key</span>
               <Input
                 type="password"
                 value={apiKey}
@@ -106,19 +106,19 @@ export function ModelCreatePage() {
                 placeholder="sk-..."
                 required
               />
-            </div>
+            </label>
             <div className="grid gap-4 md:grid-cols-3">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Context Window</label>
+              <label className="block space-y-2">
+                <span className="block text-sm font-medium">Context Window</span>
                 <Input
                   type="number"
                   value={contextWindow}
                   onChange={(e) => setContextWindow(e.target.value)}
                   placeholder="8192"
                 />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Cost / 1k Input</label>
+              </label>
+              <label className="block space-y-2">
+                <span className="block text-sm font-medium">Cost / 1k Input</span>
                 <Input
                   type="number"
                   step="0.0001"
@@ -126,9 +126,9 @@ export function ModelCreatePage() {
                   onChange={(e) => setCostIn(e.target.value)}
                   placeholder="0.03"
                 />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Cost / 1k Output</label>
+              </label>
+              <label className="block space-y-2">
+                <span className="block text-sm font-medium">Cost / 1k Output</span>
                 <Input
                   type="number"
                   step="0.0001"
@@ -136,7 +136,7 @@ export function ModelCreatePage() {
                   onChange={(e) => setCostOut(e.target.value)}
                   placeholder="0.06"
                 />
-              </div>
+              </label>
             </div>
             <div className="flex items-center gap-2">
               <input

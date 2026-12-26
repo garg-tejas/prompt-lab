@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useRegistry } from "@/hooks/useRegistry";
 import { api } from "@/lib/api";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
-import { BackButton } from "@/components/workbench";
+import { BackButton, LoadError } from "@/components/workbench";
 import { RunPicker } from "@/components/run-picker";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { GitCompare } from "lucide-react";
@@ -15,17 +16,12 @@ interface ComparisonResult {
 }
 
 export function RunComparisonPage() {
-  const [runs, setRuns] = useState<EvalRunResponse[]>([]);
+  const registry = useRegistry<EvalRunResponse>("/api/v1/eval-runs");
+  const runs = registry.rows.filter((run) => run.status === "completed");
   const [selectedA, setSelectedA] = useState<EvalRunResponse | null>(null);
   const [selectedB, setSelectedB] = useState<EvalRunResponse | null>(null);
   const [comparison, setComparison] = useState<ComparisonResult | null>(null);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    api.get("/api/v1/eval-runs").then((r) => {
-      setRuns(r.data.filter((run: EvalRunResponse) => run.status === "completed"));
-    });
-  }, []);
 
   const handleCompare = async () => {
     if (!selectedA || !selectedB) return;
@@ -49,6 +45,9 @@ export function RunComparisonPage() {
       <p className="text-muted-foreground mb-8">
         Pick two completed eval runs and see metric deltas.
       </p>
+
+      {registry.error && <LoadError what="Runs" onRetry={registry.refresh} />}
+      {!registry.loading && !registry.error && runs.length === 0 && <p className="mb-4 text-sm text-muted-foreground">No completed eval runs yet.</p>}
 
       <div className="grid gap-4 md:grid-cols-2 mb-6">
         <Card className="border-border">
@@ -87,7 +86,7 @@ export function RunComparisonPage() {
             <CardTitle className="text-base">Results</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Metric deltas">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-muted-foreground">

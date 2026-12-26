@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Outlet, NavLink, Link, useLocation } from "react-router-dom";
 import { useAuth, UserButton } from "@clerk/clerk-react";
-import { FlaskConical, GitBranch, Database, Cpu, ListChecks, GitCompare, Plug, ArrowUpRight } from "lucide-react";
+import { RegistryState } from "@/components/workbench";
+import { FlaskConical, GitBranch, Database, Cpu, ListChecks, GitCompare, Plug, ArrowUpRight, BookOpen } from "lucide-react";
 
 const navigation = [
   { to: "/", label: "Prompt registry", icon: GitBranch, section: "Build", end: true },
@@ -9,6 +10,7 @@ const navigation = [
   { to: "/models", label: "Model endpoints", icon: Cpu, section: "Build" },
   { to: "/runs", label: "Evaluation runs", icon: ListChecks, section: "Evaluate" },
   { to: "/ab-tests", label: "A/B comparisons", icon: GitCompare, section: "Evaluate" },
+  { to: "/study", label: "Saved study", icon: BookOpen, section: "Evaluate" },
   { to: "/connect", label: "Integrations", icon: Plug, section: "Connect" },
 ];
 
@@ -44,7 +46,13 @@ export function WorkbenchFrame({ children, account }: { children: ReactNode; acc
   );
 }
 
+// These say for themselves what a signed-out visitor can do; every other page needs an account.
+const openPaths = ["/", "/runs", "/ab-tests", "/study"];
+
 export function Shell() {
   const { isSignedIn } = useAuth();
-  return <WorkbenchFrame account={isSignedIn ? <UserButton afterSignOutUrl="/sign-in" /> : <Link to="/sign-in">Sign in →</Link>}><Outlet /></WorkbenchFrame>;
+  const { pathname } = useLocation();
+  return <WorkbenchFrame account={isSignedIn ? <UserButton afterSignOutUrl="/sign-in" /> : <Link to="/sign-in">Sign in →</Link>}>
+    {isSignedIn || openPaths.includes(pathname) ? <Outlet /> : <div className="container"><RegistryState title="Sign in to open this page"><Link to="/sign-in" className="text-primary underline">Sign in to PromptLab</Link><br />No account? <Link to="/study" className="text-primary underline">Read the saved study results</Link>.</RegistryState></div>}
+  </WorkbenchFrame>;
 }

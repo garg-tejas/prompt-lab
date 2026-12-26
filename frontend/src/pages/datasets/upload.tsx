@@ -51,46 +51,46 @@ export function DatasetUploadPage() {
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card className="border-border">
           <CardContent className="p-5 space-y-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Name</label>
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium">Name</span>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g., Medical QA v1"
                 required
               />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Description</label>
+            </label>
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium">Description</span>
               <Input
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Optional description"
               />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Domain Tag</label>
+            </label>
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium">Domain Tag</span>
               <Input
                 value={domainTag}
                 onChange={(e) => setDomainTag(e.target.value)}
                 placeholder="e.g., medical, legal"
               />
-            </div>
+            </label>
             <div className="space-y-2">
-              <label className="text-sm font-medium">File (.csv or .json)</label>
+              <span className="block text-sm font-medium">File (.csv or .json)</span>
               <div className="flex items-center gap-3">
                 <input
                   ref={fileInputRef}
                   type="file"
                   accept=".csv,.json"
                   onChange={(e) => setFile(e.target.files?.[0] || null)}
-                  className="sr-only"
+                  className="peer sr-only"
                   id="dataset-file"
                   required
                 />
                 <label
                   htmlFor="dataset-file"
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm transition-colors hover:bg-secondary/80"
+                  className="peer-focus-visible:ring-2 peer-focus-visible:ring-ring inline-flex cursor-pointer items-center gap-2 rounded-md border border-border bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground shadow-sm transition-colors hover:bg-secondary/80"
                 >
                   <FileText className="h-4 w-4" />
                   {file ? file.name : "Choose file"}

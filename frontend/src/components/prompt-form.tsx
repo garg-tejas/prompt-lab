@@ -64,36 +64,36 @@ export function PromptForm({ onSuccess, onCancel }: PromptFormProps) {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="grid gap-4 md:grid-cols-2">
-        <div className="space-y-2">
-          <label className="text-sm font-medium">Name</label>
+        <label className="block space-y-2">
+          <span className="block text-sm font-medium">Name</span>
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g., RAG System Prompt"
             required
           />
-        </div>
-        <div className="space-y-2">
-          <label className="text-sm font-medium">Tags (comma separated)</label>
+        </label>
+        <label className="block space-y-2">
+          <span className="block text-sm font-medium">Tags (comma separated)</span>
           <Input
             value={tags}
             onChange={(e) => setTags(e.target.value)}
             placeholder="rag, summarization"
           />
-        </div>
+        </label>
       </div>
 
-      <div className="space-y-2">
-        <label className="text-sm font-medium">Description</label>
+      <label className="block space-y-2">
+        <span className="block text-sm font-medium">Description</span>
         <Input
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="What does this prompt do?"
         />
-      </div>
+      </label>
 
-      <div className="space-y-2">
-        <label className="text-sm font-medium">System prompt</label>
+      <label className="block space-y-2">
+        <span className="block text-sm font-medium">System prompt</span>
         <Textarea
           value={systemContent}
           onChange={(e) => setSystemContent(e.target.value)}
@@ -101,10 +101,10 @@ export function PromptForm({ onSuccess, onCancel }: PromptFormProps) {
           rows={4}
           className="font-mono text-sm"
         />
-      </div>
+      </label>
 
-      <div className="space-y-2">
-        <label className="text-sm font-medium">Few-shot turns</label>
+      <label className="block space-y-2">
+        <span className="block text-sm font-medium">Few-shot turns</span>
         <Textarea
           value={messagesText}
           onChange={(e) => setMessagesText(e.target.value)}
@@ -112,10 +112,10 @@ export function PromptForm({ onSuccess, onCancel }: PromptFormProps) {
           rows={3}
           className="font-mono text-sm"
         />
-      </div>
+      </label>
 
-      <div className="space-y-2">
-        <label className="text-sm font-medium">User prompt</label>
+      <label className="block space-y-2">
+        <span className="block text-sm font-medium">User prompt</span>
         <Textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
@@ -137,17 +137,17 @@ export function PromptForm({ onSuccess, onCancel }: PromptFormProps) {
             ))}
           </div>
         )}
-      </div>
+      </label>
 
-      <div className="space-y-2">
-        <label className="text-sm font-medium">Commit Message</label>
+      <label className="block space-y-2">
+        <span className="block text-sm font-medium">Commit Message</span>
         <Input
           value={commitMessage}
           onChange={(e) => setCommitMessage(e.target.value)}
           placeholder="e.g., Initial version"
           required
         />
-      </div>
+      </label>
 
       <div className="flex items-center gap-2 pt-2">
         <Button type="submit" disabled={submitting}>

@@ -1,9 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useRegistry } from "@/hooks/useRegistry";
 import { useNavigate } from "react-router-dom";
 import { api, errorDetail } from "@/lib/api";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
-import { BackButton } from "@/components/workbench";
+import { BackButton, LoadError } from "@/components/workbench";
 import { RunPicker } from "@/components/run-picker";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,18 +13,13 @@ import { GitCompare } from "lucide-react";
 
 export function ABTestCreatePage() {
   const navigate = useNavigate();
-  const [runs, setRuns] = useState<EvalRunResponse[]>([]);
+  const registry = useRegistry<EvalRunResponse>("/api/v1/eval-runs");
+  const runs = registry.rows.filter((run) => run.status === "completed");
   const [selectedA, setSelectedA] = useState<EvalRunResponse | null>(null);
   const [selectedB, setSelectedB] = useState<EvalRunResponse | null>(null);
   const [name, setName] = useState("");
   const [primaryMetric, setPrimaryMetric] = useState("");
   const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    api.get("/api/v1/eval-runs").then((r) => {
-      setRuns(r.data.filter((run: EvalRunResponse) => run.status === "completed"));
-    });
-  }, []);
 
   const handleSubmit = async () => {
     if (!selectedA || !selectedB) return;
@@ -61,7 +57,9 @@ export function ABTestCreatePage() {
           <CardContent>
             <div className="grid gap-2 max-h-64 overflow-y-auto">
               <RunPicker runs={runs} selected={selectedA} taken={selectedB} onSelect={setSelectedA} />
-              {runs.length === 0 && (
+              {registry.loading && <div className="text-sm text-muted-foreground">Loading runs...</div>}
+              {registry.error && <LoadError what="Runs" onRetry={registry.refresh} />}
+              {!registry.loading && !registry.error && runs.length === 0 && (
                 <div className="text-sm text-muted-foreground">
                   No completed eval runs available. Run an evaluation first.
                 </div>
@@ -86,14 +84,14 @@ export function ABTestCreatePage() {
             <CardTitle className="text-base">Configuration</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Test Name</label>
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium">Test Name</span>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g., v1.0 vs v1.1 faithfulness"
               />
-            </div>
+            </label>
             <div className="mt-4 space-y-2">
               <label className="text-sm font-medium" htmlFor="primary-metric">
                 Primary metric (decides the winner)

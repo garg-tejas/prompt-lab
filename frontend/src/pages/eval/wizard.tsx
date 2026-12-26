@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
+import { useRegistry } from "@/hooks/useRegistry";
 import { useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
-import { BackButton } from "@/components/workbench";
+import { BackButton, LoadError } from "@/components/workbench";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Prompt, PromptVersion } from "@/types";
@@ -12,9 +13,13 @@ import { Play } from "lucide-react";
 
 export function EvalWizardPage() {
   const navigate = useNavigate();
-  const [prompts, setPrompts] = useState<Prompt[]>([]);
-  const [datasets, setDatasets] = useState<Dataset[]>([]);
-  const [models, setModels] = useState<ModelEndpoint[]>([]);
+  const promptList = useRegistry<Prompt & { status?: string }>("/api/v1/prompts");
+  const datasetList = useRegistry<Dataset & { status?: string }>("/api/v1/datasets");
+  const modelList = useRegistry<ModelEndpoint & { status?: string }>("/api/v1/models");
+  const { rows: prompts } = promptList;
+  const { rows: datasets } = datasetList;
+  const { rows: models } = modelList;
+  const lists = [promptList, datasetList, modelList];
 
   const [selectedPrompt, setSelectedPrompt] = useState<Prompt | null>(null);
   const [versions, setVersions] = useState<PromptVersion[]>([]);
@@ -27,12 +32,6 @@ export function EvalWizardPage() {
   const [sampleSize, setSampleSize] = useState("");
   const [concurrency, setConcurrency] = useState("4");
   const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    api.get("/api/v1/prompts").then((r) => setPrompts(r.data));
-    api.get("/api/v1/datasets").then((r) => setDatasets(r.data));
-    api.get("/api/v1/models").then((r) => setModels(r.data));
-  }, []);
 
   // The prompt list carries only the latest version, so the full history is fetched on selection.
   const selectedPromptId = selectedPrompt?.id;
@@ -93,6 +92,8 @@ export function EvalWizardPage() {
         Configure your evaluation pipeline step by step.
       </p>
 
+      {lists.some((list) => list.error) && <LoadError what="Your prompts, datasets or models" onRetry={() => lists.forEach((list) => list.refresh())} />}
+
       <div className="space-y-6">
         <Card className="border-border">
           <CardHeader className="pb-2">
@@ -103,6 +104,7 @@ export function EvalWizardPage() {
               {prompts.map((p) => (
                 <button
                   key={p.id}
+                  aria-pressed={selectedPrompt?.id === p.id}
                   onClick={() => {
                     setSelectedPrompt(p);
                     setSelectedVersion(null);
@@ -128,6 +130,7 @@ export function EvalWizardPage() {
                   {versions.map((v) => (
                     <button
                       key={v.id}
+                      aria-pressed={selectedVersion?.id === v.id}
                       onClick={() => setSelectedVersion(v)}
                       className={`rounded-md border px-2.5 py-1 text-xs font-mono transition-colors ${
                         selectedVersion?.id === v.id
@@ -153,6 +156,7 @@ export function EvalWizardPage() {
               {datasets.map((d) => (
                 <button
                   key={d.id}
+                  aria-pressed={selectedDataset?.id === d.id}
                   onClick={() => setSelectedDataset(d)}
                   className={`text-left rounded-lg border p-3 transition-colors ${
                     selectedDataset?.id === d.id
@@ -166,7 +170,7 @@ export function EvalWizardPage() {
                   </div>
                 </button>
               ))}
-              {datasets.length === 0 && (
+              {!datasetList.loading && !datasetList.error && datasets.length === 0 && (
                 <div className="text-sm text-muted-foreground">
                   No datasets available. Create one first.
                 </div>
@@ -188,6 +192,7 @@ export function EvalWizardPage() {
                   .map((m) => (
                     <button
                       key={m.id}
+                      aria-pressed={selectedModel?.id === m.id}
                       onClick={() => setSelectedModel(m)}
                       className={`text-left rounded-lg border p-3 transition-colors ${
                         selectedModel?.id === m.id
@@ -212,6 +217,7 @@ export function EvalWizardPage() {
                   .map((m) => (
                     <button
                       key={m.id}
+                      aria-pressed={selectedJudge?.id === m.id}
                       onClick={() => setSelectedJudge(m)}
                       className={`text-left rounded-lg border p-3 transition-colors ${
                         selectedJudge?.id === m.id
@@ -225,7 +231,7 @@ export function EvalWizardPage() {
                       </div>
                     </button>
                   ))}
-                {models.filter((m) => m.is_judge).length === 0 && (
+                {!modelList.loading && !modelList.error && models.filter((m) => m.is_judge).length === 0 && (
                   <div className="text-sm text-muted-foreground">
                     No judge models registered. Mark a model as judge in the model registry.
                   </div>
@@ -240,16 +246,16 @@ export function EvalWizardPage() {
             <CardTitle className="text-base">4. Configuration</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Run Name</label>
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium">Run Name</span>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g., v1.1 baseline eval"
               />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Concurrent rows</label>
+            </label>
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium">Concurrent rows</span>
               <Input
                 type="number"
                 min={1}
@@ -257,9 +263,9 @@ export function EvalWizardPage() {
                 value={concurrency}
                 onChange={(e) => setConcurrency(e.target.value)}
               />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Sample Size (optional)</label>
+            </label>
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium">Sample Size (optional)</span>
               <Input
                 type="number"
                 min={1}
@@ -267,7 +273,7 @@ export function EvalWizardPage() {
                 onChange={(e) => setSampleSize(e.target.value)}
                 placeholder="Leave empty to run on full dataset"
               />
-            </div>
+            </label>
           </CardContent>
         </Card>
 

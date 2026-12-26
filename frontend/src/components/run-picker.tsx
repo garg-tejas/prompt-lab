@@ -11,6 +11,8 @@ export function RunPicker({ runs, selected, taken, onSelect }: {
     <button
       key={run.id}
       onClick={() => onSelect(run)}
+      type="button"
+      aria-pressed={selected?.id === run.id}
       disabled={taken?.id === run.id}
       className={`w-full text-left rounded-lg border p-3 transition-colors disabled:opacity-40 ${
         selected?.id === run.id

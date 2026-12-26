@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "@/lib/api";
+import { useResource } from "@/hooks/useResource";
 import { notify } from "@/components/notice";
 import { Button } from "@/components/ui/button";
-import { BackButton } from "@/components/workbench";
+import { BackButton, LoadError } from "@/components/workbench";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,8 +22,7 @@ import {
 
 export function PromptDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [prompt, setPrompt] = useState<Prompt | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data: prompt, loading, error, reload } = useResource<Prompt>(`/api/v1/prompts/${id}`);
   const [showNewVersion, setShowNewVersion] = useState(false);
   const [diffVersions, setDiffVersions] = useState<{
     a: string | null;
@@ -31,32 +31,13 @@ export function PromptDetailPage() {
   const [diffResult, setDiffResult] = useState<string | null>(null);
   const [diffLoading, setDiffLoading] = useState(false);
 
-  const fetchPrompt = useCallback(async (signal?: AbortSignal) => {
-    if (!id) return;
-    setLoading(true);
-    try {
-      const res = await api.get(`/api/v1/prompts/${id}`, { signal });
-      if (!signal?.aborted) setPrompt(res.data);
-    } catch (err) {
-      if (!signal?.aborted) console.error("Failed to fetch prompt", err);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchPrompt(controller.signal);
-    return () => controller.abort();
-  }, [fetchPrompt]);
-
   const handlePromote = async (versionId: string, tag: string) => {
     if (!id) return;
     try {
       await api.post(`/api/v1/prompts/${id}/versions/${versionId}/promote`, {
         tag,
       });
-      fetchPrompt();
+      reload();
     } catch (err) {
       console.error("Failed to promote version", err);
       notify("Failed to promote version");
@@ -88,11 +69,7 @@ export function PromptDetailPage() {
   }
 
   if (!prompt) {
-    return (
-      <div className="container py-8 text-sm text-muted-foreground">
-        Prompt not found.
-      </div>
-    );
+    return <div className="container py-8 space-y-6"><BackButton to="/" /><LoadError what="Prompt" error={error} onRetry={reload} /></div>;
   }
 
   return (
@@ -100,7 +77,7 @@ export function PromptDetailPage() {
       <BackButton to="/" />
 
       <div className="space-y-1">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-3xl font-bold tracking-tight">{prompt.name}</h1>
           {prompt.production_version && (
             <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
@@ -112,11 +89,11 @@ export function PromptDetailPage() {
           <p className="text-muted-foreground">{prompt.description}</p>
         )}
         {prompt.production_version && (
-          <p className="pt-2 text-xs text-muted-foreground font-mono">
+          <p className="pt-2 text-xs text-muted-foreground font-mono break-all">
             Badge: /api/v1/badges/{prompt.id}.svg?metric=answer_correctness
           </p>
         )}
-        <div className="flex items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           {prompt.tags.map((tag) => (
             <span
               key={tag.id}
@@ -155,7 +132,7 @@ export function PromptDetailPage() {
               promptId={id}
               onSuccess={() => {
                 setShowNewVersion(false);
-                fetchPrompt();
+                reload();
               }}
             />
           )}
@@ -264,9 +241,12 @@ function VersionRow({
           : "border-border hover:bg-secondary/30"
       }`}
     >
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <button
+            type="button"
+            aria-label={`Compare version ${version.version_hash}`}
+            aria-pressed={isSelectedForDiff}
             onClick={() => onSelectForDiff(!isSelectedForDiff)}
             className={`h-4 w-4 rounded border ${
               isSelectedForDiff
@@ -321,7 +301,7 @@ function VersionRow({
       </div>
 
       {version.variables.length > 0 && (
-        <div className="mt-1 flex items-center gap-1 text-xs">
+        <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
           <span className="text-muted-foreground">Vars:</span>
           {version.variables.map((v) => (
             <span
@@ -343,6 +323,8 @@ function VersionRow({
       {showContent && (
         <div className="mt-3 relative">
           <button
+            type="button"
+            aria-label={copied ? "Copied" : "Copy prompt"}
             onClick={copyContent}
             className="absolute right-2 top-2 rounded bg-secondary p-1 text-secondary-foreground hover:bg-secondary/80"
           >
@@ -393,8 +375,8 @@ function NewVersionForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3 border-b border-border pb-4">
-      <div className="space-y-2">
-        <label className="text-sm font-medium">System prompt</label>
+      <label className="block space-y-2">
+        <span className="block text-sm font-medium">System prompt</span>
         <Textarea
           value={systemContent}
           onChange={(e) => setSystemContent(e.target.value)}
@@ -402,9 +384,9 @@ function NewVersionForm({
           rows={3}
           className="font-mono text-sm"
         />
-      </div>
-      <div className="space-y-2">
-        <label className="text-sm font-medium">User prompt</label>
+      </label>
+      <label className="block space-y-2">
+        <span className="block text-sm font-medium">User prompt</span>
         <Textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
@@ -413,16 +395,16 @@ function NewVersionForm({
           className="font-mono text-sm"
           required
         />
-      </div>
-      <div className="space-y-2">
-        <label className="text-sm font-medium">Commit Message</label>
+      </label>
+      <label className="block space-y-2">
+        <span className="block text-sm font-medium">Commit Message</span>
         <Input
           value={commitMessage}
           onChange={(e) => setCommitMessage(e.target.value)}
           placeholder="e.g., Added CoT prefix"
           required
         />
-      </div>
+      </label>
       <div className="flex items-center gap-2">
         <Button type="submit" disabled={submitting} size="sm">
           {submitting ? "Saving..." : "Save Version"}

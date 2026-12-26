@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useRegistry } from "@/hooks/useRegistry";
+import { LoadError } from "@/components/workbench";
 import { Link } from "react-router-dom";
 import { api, errorDetail } from "@/lib/api";
 import { notify } from "@/components/notice";
@@ -8,30 +9,13 @@ import type { ModelEndpoint } from "@/types/eval";
 import { Cpu, Plus, Trash2, CheckCircle } from "lucide-react";
 
 export function ModelListPage() {
-  const [models, setModels] = useState<ModelEndpoint[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchModels = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get("/api/v1/models");
-      setModels(res.data);
-    } catch (err) {
-      console.error("Failed to fetch models", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchModels();
-  }, []);
+  const { rows: models, loading, error, refresh } = useRegistry<ModelEndpoint & { status?: string }>("/api/v1/models");
 
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this model endpoint?")) return;
     try {
       await api.delete(`/api/v1/models/${id}`);
-      fetchModels();
+      refresh();
     } catch (err) {
       console.error("Failed to delete model", err);
       notify(errorDetail(err, "Failed to delete model"));
@@ -40,7 +24,7 @@ export function ModelListPage() {
 
   return (
     <div className="container py-8">
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Models</h1>
           <p className="text-muted-foreground mt-1">
@@ -59,6 +43,8 @@ export function ModelListPage() {
         <div className="text-sm text-muted-foreground font-mono animate-pulse">
           Loading models...
         </div>
+      ) : error ? (
+        <LoadError what="Models" onRetry={refresh} />
       ) : models.length === 0 ? (
         <div className="text-sm text-muted-foreground">
           No models registered yet. Add your first endpoint.
@@ -72,7 +58,7 @@ export function ModelListPage() {
             >
               <CardContent className="p-5">
                 <div className="flex items-start justify-between">
-                  <div className="space-y-2">
+                  <div className="min-w-0 space-y-2 break-words">
                     <div className="flex items-center gap-2">
                       <Cpu className="h-4 w-4 text-primary" />
                       <h3 className="font-semibold text-base">{model.name}</h3>
@@ -105,6 +91,7 @@ export function ModelListPage() {
                     variant="ghost"
                     size="sm"
                     className="text-destructive hover:text-destructive"
+                    aria-label={`Delete ${model.name}`}
                     onClick={() => handleDelete(model.id)}
                   >
                     <Trash2 className="h-4 w-4" />

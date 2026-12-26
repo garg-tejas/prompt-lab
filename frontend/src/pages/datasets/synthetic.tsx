@@ -48,16 +48,16 @@ export function DatasetSyntheticPage() {
       <form onSubmit={handleSubmit} className="space-y-6">
         <Card className="border-border">
           <CardContent className="p-5 space-y-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Dataset Name</label>
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium">Dataset Name</span>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g., Generated from Annual Report 2024"
               />
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Context / Document</label>
+            </label>
+            <label className="block space-y-2">
+              <span className="block text-sm font-medium">Context / Document</span>
               <Textarea
                 value={context}
                 onChange={(e) => setContext(e.target.value)}
@@ -65,10 +65,10 @@ export function DatasetSyntheticPage() {
                 rows={10}
                 required
               />
-            </div>
+            </label>
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Number of Q&A pairs</label>
+              <label className="block space-y-2">
+                <span className="block text-sm font-medium">Number of Q&A pairs</span>
                 <Input
                   type="number"
                   min={1}
@@ -76,15 +76,15 @@ export function DatasetSyntheticPage() {
                   value={numPairs}
                   onChange={(e) => setNumPairs(e.target.value)}
                 />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Domain Tag</label>
+              </label>
+              <label className="block space-y-2">
+                <span className="block text-sm font-medium">Domain Tag</span>
                 <Input
                   value={domainTag}
                   onChange={(e) => setDomainTag(e.target.value)}
                   placeholder="e.g., finance"
                 />
-              </div>
+              </label>
             </div>
           </CardContent>
         </Card>

@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import { api } from "@/lib/api";
-import { BackButton } from "@/components/workbench";
+import { useResource } from "@/hooks/useResource";
+import { BackButton, LoadError } from "@/components/workbench";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendingUp } from "lucide-react";
 import {
@@ -35,30 +35,8 @@ const METRICS = [
 export function TrendsPage() {
   const { promptId } = useParams<{ promptId: string }>();
   const [metric, setMetric] = useState("faithfulness");
-  const [data, setData] = useState<TrendPoint[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchTrends = useCallback(async (signal?: AbortSignal) => {
-    if (!promptId) return;
-    setLoading(true);
-    try {
-      const res = await api.get(`/api/v1/analytics/prompts/${promptId}/trends`, {
-        params: { metric },
-        signal,
-      });
-      if (!signal?.aborted) setData(res.data.data);
-    } catch (err) {
-      if (!signal?.aborted) console.error("Failed to fetch trends", err);
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [promptId, metric]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchTrends(controller.signal);
-    return () => controller.abort();
-  }, [fetchTrends]);
+  const { data: trends, loading, error, reload } = useResource<{ data: TrendPoint[] }>(`/api/v1/analytics/prompts/${promptId}/trends?metric=${metric}`);
+  const data = trends?.data ?? [];
 
   return (
     <div className="container py-8 space-y-6">
@@ -74,10 +52,12 @@ export function TrendsPage() {
         </p>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {METRICS.map((m) => (
           <button
             key={m}
+            type="button"
+            aria-pressed={metric === m}
             onClick={() => setMetric(m)}
             className={`rounded-md border px-3 py-1 text-xs capitalize transition-colors ${
               metric === m
@@ -94,6 +74,8 @@ export function TrendsPage() {
         <div className="text-sm text-muted-foreground font-mono animate-pulse">
           Loading trends...
         </div>
+      ) : error ? (
+        <LoadError what="Trends" error={error} onRetry={reload} />
       ) : data.length === 0 ? (
         <div className="text-sm text-muted-foreground">
           No completed eval runs for this prompt yet.

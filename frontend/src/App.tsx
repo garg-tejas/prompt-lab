@@ -25,6 +25,8 @@ const TrendsPage = lazy(() => import("@/pages/analytics/trends").then((m) => ({ 
 const RunComparisonPage = lazy(() => import("@/pages/analytics/compare").then((m) => ({ default: m.RunComparisonPage })));
 const ConnectPage = lazy(() => import("@/pages/connect").then((m) => ({ default: m.ConnectPage })));
 
+const StudyPage = lazy(() => import("@/pages/study").then((m) => ({ default: m.StudyPage })));
+
 function FullPageLoading() {
   return (
     <div className="flex h-screen w-screen items-center justify-center bg-background">
@@ -62,6 +64,7 @@ function App() {
           <Route path="models/new" element={<ModelCreatePage />} />
           <Route path="trends/:promptId" element={<TrendsPage />} />
           <Route path="compare" element={<RunComparisonPage />} />
+          <Route path="study" element={<StudyPage />} />
           <Route path="connect" element={<ConnectPage />} />
         </Route>
       </Routes>

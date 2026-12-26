@@ -1,0 +1,6 @@
+Database schema:
+{{context}}
+
+Question: {{question}}
+
+Write one SQL query that answers the question. Reply with only the SQL.

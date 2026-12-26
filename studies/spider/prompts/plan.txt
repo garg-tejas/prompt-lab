@@ -1,0 +1,14 @@
+Database schema:
+{{context}}
+
+Question: {{question}}
+
+First plan the query step by step:
+1. What tables are needed and why?
+2. What columns should be selected?
+3. What joins are required (specify the join conditions)?
+4. What filters or conditions apply?
+5. Are there any aggregations, groupings or ordering needed?
+6. Any special considerations (NULL handling, duplicates)?
+
+Then write one SQL query that answers the question, in a ```sql code block at the end of your reply.

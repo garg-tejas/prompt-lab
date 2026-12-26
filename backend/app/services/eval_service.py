@@ -288,6 +288,82 @@ def metrics_for_row(expected_answer: str | None) -> List[str]:
     return names
 
 
+def prompt_columns(prompt_version: PromptVersion, rows: List[DatasetRow]) -> set:
+    """Variables the dataset offers; raises if the prompt uses one it does not."""
+    columns = {name for row in rows for name in row_variables(row)}
+    missing = missing_variables(
+        extract_variables(
+            prompt_version.system_content,
+            *[str(turn.get("content") or "") for turn in prompt_version.messages or []],
+            prompt_version.content,
+        ),
+        columns,
+    )
+    if missing:
+        raise ValueError(f"Prompt variables not found in the dataset: {', '.join(missing)}")
+    return columns
+
+
+def eligibility_manifest(rows: List[DatasetRow], metrics: List[str] | None = None) -> dict:
+    """The rows each metric applies to, recorded with the run."""
+    eligible = {name: [] for name in metrics or metrics_for_row("reference")}
+    for row in rows:
+        for name in metrics_for_row(row.expected_answer):
+            if name in eligible:
+                eligible[name].append(str(row.id))
+    return {name: sorted(ids) for name, ids in eligible.items()}
+
+
+async def evaluate_row(
+    row: DatasetRow,
+    columns: set,
+    prompt_version: PromptVersion,
+    target_model: ModelEndpoint,
+    judge_model: ModelEndpoint,
+    retry_count: int,
+    metrics: List[str] | None = None,
+    answer_filter=None,
+) -> dict:
+    """Run the prompt on one row and judge the answer. Stores nothing."""
+    variables = {**dict.fromkeys(columns, ""), **row_variables(row)}
+    response, latency_ms = await call_llm(target_model, build_messages(prompt_version, variables))
+    output = response.choices[0].message.content or ""
+    judged = answer_filter(output) if answer_filter else output
+    input_tokens = response.usage.prompt_tokens if response.usage else 0
+    output_tokens = response.usage.completion_tokens if response.usage else 0
+
+    metric_names = [
+        name for name in metrics_for_row(row.expected_answer) if not metrics or name in metrics
+    ]
+    judgments = await asyncio.gather(
+        *[
+            judge_metric(
+                name,
+                row.question,
+                row.context,
+                judged,
+                row.expected_answer or "",
+                judge_model,
+                retries=retry_count,
+            )
+            for name in metric_names
+        ]
+    )
+    return {
+        "row": row,
+        "output": output,
+        "latency_ms": latency_ms,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "cost": _call_cost(target_model, input_tokens, output_tokens),
+        "judge_cost": sum(
+            _call_cost(judge_model, item["input_tokens"], item["output_tokens"])
+            for item in judgments
+        ),
+        "judgments": dict(zip(metric_names, judgments, strict=True)),
+    }
+
+
 async def _is_cancelled(eval_run_id: str) -> bool:
     async with AsyncSessionLocal() as session:
         run = await session.get(EvalRun, UUID(str(eval_run_id)))
@@ -525,17 +601,7 @@ async def _run_claimed(eval_run_id: UUID, token: UUID, final_attempt: bool) -> N
             if not rows:
                 raise ValueError("Dataset has no rows to evaluate")
 
-            columns = {name for row in rows for name in row_variables(row)}
-            missing = missing_variables(
-                extract_variables(
-                    prompt_version.system_content,
-                    *[str(turn.get("content") or "") for turn in prompt_version.messages or []],
-                    prompt_version.content,
-                ),
-                columns,
-            )
-            if missing:
-                raise ValueError(f"Prompt variables not found in the dataset: {', '.join(missing)}")
+            columns = prompt_columns(prompt_version, rows)
 
             total = len(rows)
             input_fingerprint = dataset_fingerprint(rows)
@@ -544,11 +610,7 @@ async def _run_claimed(eval_run_id: UUID, token: UUID, final_attempt: bool) -> N
                 raise ValueError("Dataset contents changed during retry; create a new evaluation run")
             if done_ids and previous_fingerprint is None:
                 input_fingerprint = None
-            eligible_rows = {name: [] for name in metrics_for_row("reference")}
-            for row in rows:
-                for name in metrics_for_row(row.expected_answer):
-                    eligible_rows[name].append(str(row.id))
-            eligible_rows = {name: sorted(ids) for name, ids in eligible_rows.items()}
+            eligible_rows = eligibility_manifest(rows)
             previous_eligibility = (eval_run.results_summary or {}).get("metric_eligible_rows")
             if done_ids and previous_eligibility is not None and previous_eligibility != eligible_rows:
                 raise ValueError("Dataset metric applicability changed during retry; create a new evaluation run")
@@ -596,42 +658,9 @@ async def _run_claimed(eval_run_id: UUID, token: UUID, final_attempt: bool) -> N
             async def process_row(row: DatasetRow) -> dict:
                 if await _is_cancelled(str(eval_run_id)):
                     raise EvalCancelled()
-                variables = {**dict.fromkeys(columns, ""), **row_variables(row)}
-                response, latency_ms = await call_llm(
-                    target_model, build_messages(prompt_version, variables)
+                return await evaluate_row(
+                    row, columns, prompt_version, target_model, judge_model, retry_count
                 )
-                output = response.choices[0].message.content or ""
-                input_tokens = response.usage.prompt_tokens if response.usage else 0
-                output_tokens = response.usage.completion_tokens if response.usage else 0
-
-                metric_names = metrics_for_row(row.expected_answer)
-                judgments = await asyncio.gather(
-                    *[
-                        judge_metric(
-                            name,
-                            row.question,
-                            row.context,
-                            output,
-                            row.expected_answer or "",
-                            judge_model,
-                            retries=retry_count,
-                        )
-                        for name in metric_names
-                    ]
-                )
-                return {
-                    "row": row,
-                    "output": output,
-                    "latency_ms": latency_ms,
-                    "input_tokens": input_tokens,
-                    "output_tokens": output_tokens,
-                    "cost": _call_cost(target_model, input_tokens, output_tokens),
-                    "judge_cost": sum(
-                        _call_cost(judge_model, item["input_tokens"], item["output_tokens"])
-                        for item in judgments
-                    ),
-                    "judgments": dict(zip(metric_names, judgments, strict=True)),
-                }
 
             for batch_start in range(0, len(pending), batch_size):
                 if batch_start and time.monotonic() > deadline:

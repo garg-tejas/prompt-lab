@@ -14,20 +14,13 @@ depends_on = None
 def upgrade() -> None:
     # CONCURRENTLY, so a deployed database keeps taking writes while the indexes build.
     with op.get_context().autocommit_block():
-        op.create_index(
-            "ix_metric_scores_eval_result_id",
-            "metric_scores",
-            ["eval_result_id"],
-            postgresql_concurrently=True,
-            if_not_exists=True,
-        )
-        op.create_index(
-            "ix_dataset_rows_dataset_id_created_at",
-            "dataset_rows",
-            ["dataset_id", "created_at"],
-            postgresql_concurrently=True,
-            if_not_exists=True,
-        )
+        for name, table, columns in (
+            ("ix_metric_scores_eval_result_id", "metric_scores", ["eval_result_id"]),
+            ("ix_dataset_rows_dataset_id_created_at", "dataset_rows", ["dataset_id", "created_at"]),
+        ):
+            # A concurrent build that failed leaves an invalid index behind; clear it first.
+            op.drop_index(name, if_exists=True, postgresql_concurrently=True)
+            op.create_index(name, table, columns, postgresql_concurrently=True)
 
 
 def downgrade() -> None:

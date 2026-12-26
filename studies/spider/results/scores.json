@@ -1,0 +1,141 @@
+{
+ "rows": 400,
+ "gold_failing_against_itself": [],
+ "models": {
+  "llama-8b": {
+   "direct": {
+    "answers": 400,
+    "agreement": 0.7525,
+    "kappa": 0.5215,
+    "correct_by_execution": 260,
+    "wrong_by_execution": 140,
+    "false_pass": 8,
+    "false_fail": 91,
+    "false_pass_rate": 0.0571,
+    "false_fail_rate": 0.35,
+    "execution_accuracy": 0.65,
+    "judge_mean": 0.6847,
+    "judge_pass_rate": 0.4425,
+    "judge_errors": 0,
+    "rows_evaluated": 400,
+    "cost_usd": 0.051383
+   },
+   "plan": {
+    "answers": 400,
+    "agreement": 0.7075,
+    "kappa": 0.4133,
+    "correct_by_execution": 198,
+    "wrong_by_execution": 202,
+    "false_pass": 30,
+    "false_fail": 87,
+    "false_pass_rate": 0.1485,
+    "false_fail_rate": 0.4394,
+    "execution_accuracy": 0.495,
+    "judge_mean": 0.6472,
+    "judge_pass_rate": 0.3525,
+    "judge_errors": 0,
+    "rows_evaluated": 400,
+    "cost_usd": 0.060831
+   },
+   "direct_minus_plan_by_execution": {
+    "mean_diff": 0.155,
+    "std_dev": 0.5164,
+    "std_error": 0.0258,
+    "n": 400,
+    "t_stat": 6.0034,
+    "p_value": 0.0,
+    "significant": true,
+    "winner": "a",
+    "ci_95": [
+     0.1042,
+     0.2058
+    ],
+    "test": "paired_t"
+   },
+   "direct_minus_plan_by_judge": {
+    "mean_diff": 0.0375,
+    "ci_95": [
+     0.001,
+     0.074
+    ],
+    "p_value": 0.044168,
+    "n": 400,
+    "winner": "a"
+   },
+   "judge_decision": "A wins on answer correctness, the primary metric, and no other answer metric is significantly worse."
+  },
+  "gemma-12b": {
+   "direct": {
+    "answers": 400,
+    "agreement": 0.7025,
+    "kappa": 0.3697,
+    "correct_by_execution": 318,
+    "wrong_by_execution": 82,
+    "false_pass": 10,
+    "false_fail": 109,
+    "false_pass_rate": 0.122,
+    "false_fail_rate": 0.3428,
+    "execution_accuracy": 0.795,
+    "judge_mean": 0.7683,
+    "judge_pass_rate": 0.5475,
+    "judge_errors": 0,
+    "rows_evaluated": 400,
+    "cost_usd": 0.058819
+   },
+   "plan": {
+    "answers": 400,
+    "agreement": 0.71,
+    "kappa": 0.3632,
+    "correct_by_execution": 315,
+    "wrong_by_execution": 85,
+    "false_pass": 16,
+    "false_fail": 100,
+    "false_pass_rate": 0.1882,
+    "false_fail_rate": 0.3175,
+    "execution_accuracy": 0.7875,
+    "judge_mean": 0.7716,
+    "judge_pass_rate": 0.5775,
+    "judge_errors": 0,
+    "rows_evaluated": 400,
+    "cost_usd": 0.077524
+   },
+   "direct_minus_plan_by_execution": {
+    "mean_diff": 0.0075,
+    "std_dev": 0.3205,
+    "std_error": 0.016,
+    "n": 400,
+    "t_stat": 0.4681,
+    "p_value": 0.639995,
+    "significant": false,
+    "winner": "tie",
+    "ci_95": [
+     -0.024,
+     0.039
+    ],
+    "test": "paired_t"
+   },
+   "direct_minus_plan_by_judge": {
+    "mean_diff": -0.0034,
+    "ci_95": [
+     -0.0345,
+     0.0277
+    ],
+    "p_value": 0.830492,
+    "n": 400,
+    "winner": "tie"
+   },
+   "judge_decision": "No overall winner: the difference in answer correctness is not statistically significant."
+  }
+ },
+ "pooled": {
+  "answers": 1600,
+  "agreement": 0.7181,
+  "kappa": 0.4443,
+  "correct_by_execution": 1091,
+  "wrong_by_execution": 509,
+  "false_pass": 64,
+  "false_fail": 387,
+  "false_pass_rate": 0.1257,
+  "false_fail_rate": 0.3547
+ }
+}
